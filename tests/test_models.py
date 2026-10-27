@@ -45,7 +45,7 @@ def test_registry_entries_are_complete():
     for name, spec in models.MODELS.items():
         assert spec["family"] in models.FAMILIES, name
         assert spec["repo"] and isinstance(spec["files"], list), name
-        if spec["family"] != "hf_w2vbert":  # the PyTorch model uses from_pretrained, so it lists no files
+        if spec["family"] not in {"hf_w2vbert", "hf_whisper"}:  # the PyTorch model uses from_pretrained, so it lists no files
             assert spec["files"], name
 
 
@@ -84,3 +84,28 @@ def test_load_model_passes_repo_threads_and_device(monkeypatch):
     monkeypatch.setitem(models.FAMILIES, "hf_w2vbert", Recorder)
     models.load_model("w2vbert-ky", num_threads=2, device="cpu")
     assert seen == {"paths": {"repo": "badrex/w2v-bert-2.0-kinyarwanda-asr"}, "num_threads": 2, "device": "cpu"}
+
+
+def test_looks_like_loop_flags_repeated_text():
+    assert models.looks_like_loop("onori, " * 40)
+
+
+def test_looks_like_loop_accepts_normal_text_and_empty():
+    assert not models.looks_like_loop("Ndashaka kumesa imyenda yanjye uyumunsi kuko hari izuba")
+    assert not models.looks_like_loop("")
+
+
+def test_whisper_registry_entries_use_hf_whisper():
+    assert models.MODELS["whisper-ky-leophill"]["family"] == "hf_whisper"
+    assert models.MODELS["whisper-ky-cdli"]["family"] == "hf_whisper"
+    assert models.HfWhisper.LANGUAGE == "sw"
+
+
+def test_append_result_writes_header_once(tmp_path):
+    path = tmp_path / "out.csv"
+    row = {c: 1 for c in smoke_models.CSV_COLUMNS}
+    smoke_models.append_result(path, row)
+    smoke_models.append_result(path, row)
+    lines = path.read_text().strip().splitlines()
+    assert len(lines) == 3
+    assert lines[0].split(",") == smoke_models.CSV_COLUMNS

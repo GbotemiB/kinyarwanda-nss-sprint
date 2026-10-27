@@ -8,6 +8,7 @@ import time
 import pandas as pd
 import soundfile as sf
 
+import config
 import models
 from make_sample import sample_dir
 
@@ -16,6 +17,16 @@ def peak_rss_gb():
     """Peak memory of this process in GB (macOS reports bytes, Linux reports KB)."""
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return peak / 1e9 if sys.platform == "darwin" else peak / 1e6
+
+
+RESULTS_CSV = config.RESULTS_DIR / "smoke_models.csv"
+CSV_COLUMNS = ["model", "language", "device", "threads", "clips", "load_s", "mean_s_per_clip",
+               "peak_rss_gb", "loops"]
+
+
+def append_result(path, row):
+    """Add one row to the results CSV, writing the header on first use."""
+    pd.DataFrame([row], columns=CSV_COLUMNS).to_csv(path, mode="a", header=not path.exists(), index=False)
 
 
 def run_clips(model, arrays):
@@ -35,7 +46,9 @@ def main(name, language, n_clips, threads, device=None):
 
     t0 = time.time()
     model = models.load_model(name, num_threads=threads, device=device)
-    print(f"{name}: loaded in {time.time() - t0:.1f} s, {threads} threads, device {device or 'default'}")
+    load_s = time.time() - t0
+    used_device = getattr(model, "device", "cpu")  # the ONNX models always run on the CPU
+    print(f"{name}: loaded in {load_s:.1f} s, {threads} threads, device {used_device}")
 
     results = run_clips(model, arrays)
     for (_, row), (text, secs) in zip(df.iterrows(), results):
@@ -43,7 +56,14 @@ def main(name, language, n_clips, threads, device=None):
         print(f"  reference: {row['reference']}")
         print(f"  {name}: {text}")
     mean = sum(s for _, s in results) / len(results)
-    print(f"\nMean {mean:.2f} s per clip | peak memory {peak_rss_gb():.2f} GB")
+    loops = sum(models.looks_like_loop(t) for t, _ in results)
+    peak = peak_rss_gb()
+    print(f"\nMean {mean:.2f} s per clip | peak memory {peak:.2f} GB | loops {loops}/{len(results)}")
+    append_result(RESULTS_CSV, {"model": name, "language": language, "device": used_device,
+                                "threads": threads, "clips": len(results), "load_s": round(load_s, 1),
+                                "mean_s_per_clip": round(mean, 2), "peak_rss_gb": round(peak, 2),
+                                "loops": loops})
+    print(f"Appended to {RESULTS_CSV}")
 
 
 if __name__ == "__main__":

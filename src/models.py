@@ -1,6 +1,8 @@
 # Registry of the small ASR models we test, with one loader and one transcribe() per model.
 # Every model object has: transcribe(list of 16 kHz mono float32 arrays) -> list of str.
 # Heavy imports (onnxruntime, sherpa_onnx) happen inside the loaders, so this file imports fast.
+import zlib
+
 import numpy as np
 from huggingface_hub import hf_hub_download
 
@@ -18,12 +20,31 @@ MODELS = {
         "repo": "badrex/w2v-bert-2.0-kinyarwanda-asr",
         "files": [],  # loaded with from_pretrained (2.3 GB, fp32)
     },
+    "whisper-ky-leophill": {
+        "family": "hf_whisper",
+        "repo": "leophill/whisper-large-v3-sn-kinyarwanda",  # full large-v3 (32 decoder layers), 6.2 GB
+        "files": [],
+    },
+    "whisper-ky-cdli": {
+        "family": "hf_whisper",
+        "repo": "cdli/whisper-large-v3_finetuned_kinyarwanda_nonstandard_speech_v1.0",  # CDLI baseline, 6.2 GB
+        "files": [],
+    },
     "w2vbert-ky-int8": {
         "family": "onnx_w2vbert",
         "repo": "OpenVoiceOS/w2v-bert-2.0-kinyarwanda-onnx",
         "files": ["model.int8.onnx", "vocab.txt", "config.json"],
     },
 }
+
+
+LOOP_THRESHOLD = 2.4  # Whisper's compression-ratio limit; it caught all 17 baseline loops (CLAUDE.md section 5)
+
+
+def looks_like_loop(text):
+    """Repeated text compresses very well, so a high compression ratio means a likely loop."""
+    b = text.encode()
+    return bool(b) and len(b) / len(zlib.compress(b)) > LOOP_THRESHOLD
 
 
 def load_vocab(path):
@@ -125,7 +146,41 @@ class HfW2vBert:
         return texts
 
 
-FAMILIES = {"sherpa_omnilingual": SherpaOmnilingual, "onnx_w2vbert": OnnxW2vBert, "hf_w2vbert": HfW2vBert}
+class HfWhisper:
+    """A Whisper model run with transformers. fp16 on cuda, fp32 on mps and cpu. Greedy decoding."""
+
+    LANGUAGE = "sw"  # CDLI decodes Kinyarwanda with the Swahili language token
+
+    def __init__(self, paths, num_threads, device):
+        import torch
+        from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+
+        import config
+
+        self.torch = torch
+        self.device = device or config.get_device()
+        dtype = torch.float16 if self.device == "cuda" else torch.float32
+        torch.set_num_threads(num_threads)
+        self.processor = AutoProcessor.from_pretrained(paths["repo"])
+        self.model = AutoModelForSpeechSeq2Seq.from_pretrained(
+            paths["repo"], dtype=dtype, low_cpu_mem_usage=True).to(self.device).eval()
+        gc = self.model.generation_config
+        gc.language, gc.task, gc.num_beams, gc.do_sample = self.LANGUAGE, "transcribe", 1, False
+        self.dtype = dtype
+
+    def transcribe(self, arrays):
+        texts = []
+        for a in arrays:  # one clip at a time
+            feats = self.processor.feature_extractor(
+                np.asarray(a, dtype=np.float32), sampling_rate=SR, return_tensors="pt").input_features
+            with self.torch.inference_mode():
+                ids = self.model.generate(feats.to(self.device, self.dtype), max_new_tokens=200)
+            texts.append(self.processor.batch_decode(ids, skip_special_tokens=True)[0].strip())
+        return texts
+
+
+FAMILIES = {"sherpa_omnilingual": SherpaOmnilingual, "onnx_w2vbert": OnnxW2vBert, "hf_w2vbert": HfW2vBert,
+            "hf_whisper": HfWhisper}
 
 
 def download(name):
