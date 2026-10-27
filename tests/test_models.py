@@ -1,0 +1,86 @@
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+import models
+import smoke_models
+
+VOCAB = {0: "▁", 1: "a", 2: "b", 3: "[UNK]", 4: "<blk>"}
+
+
+def test_load_vocab_reads_token_id_lines(tmp_path):
+    p = tmp_path / "vocab.txt"
+    p.write_text("▁ 0\na 1\n' 2\n\n<blk> 3\n", encoding="utf-8")
+    assert models.load_vocab(p) == {0: "▁", 1: "a", 2: "'", 3: "<blk>"}
+
+
+def test_ctc_decode_collapses_repeats_and_drops_blanks():
+    # a a blank a b b -> "a", then a new "a" after a blank, then "b"
+    assert models.ctc_greedy_decode([1, 1, 4, 1, 2, 2], VOCAB, blank=4) == "aab"
+
+
+def test_ctc_decode_turns_word_mark_into_space():
+    assert models.ctc_greedy_decode([1, 0, 2], VOCAB, blank=4) == "a b"
+
+
+def test_ctc_decode_skips_special_tokens_and_strips():
+    assert models.ctc_greedy_decode([0, 1, 3, 2, 0], VOCAB, blank=4) == "ab"
+
+
+def test_ctc_decode_empty_and_all_blank():
+    assert models.ctc_greedy_decode([], VOCAB, blank=4) == ""
+    assert models.ctc_greedy_decode([4, 4, 4], VOCAB, blank=4) == ""
+
+
+def test_ctc_decode_unknown_id_raises():
+    with pytest.raises(KeyError):
+        models.ctc_greedy_decode([99], VOCAB, blank=4)
+
+
+def test_registry_entries_are_complete():
+    for name, spec in models.MODELS.items():
+        assert spec["family"] in models.FAMILIES, name
+        assert spec["repo"] and isinstance(spec["files"], list), name
+        if spec["family"] != "hf_w2vbert":  # the PyTorch model uses from_pretrained, so it lists no files
+            assert spec["files"], name
+
+
+def test_w2vbert_blank_matches_vocab_file_convention():
+    assert models.OnnxW2vBert.BLANK == 29
+
+
+def test_unknown_model_name_raises():
+    with pytest.raises(KeyError):
+        models.load_model("does-not-exist")
+
+
+class FakeModel:
+    def transcribe(self, arrays):
+        return [f"len{len(a)}" for a in arrays]
+
+
+def test_run_clips_returns_text_and_time_per_clip():
+    arrays = [np.zeros(10, dtype=np.float32), np.zeros(20, dtype=np.float32)]
+    results = smoke_models.run_clips(FakeModel(), arrays)
+    assert [t for t, _ in results] == ["len10", "len20"]
+    assert all(s >= 0 for _, s in results)
+
+
+def test_peak_rss_is_positive_and_plausible():
+    assert 0 < smoke_models.peak_rss_gb() < 100
+
+
+def test_load_model_passes_repo_threads_and_device(monkeypatch):
+    seen = {}
+
+    class Recorder:
+        def __init__(self, paths, num_threads, device):
+            seen.update(paths=paths, num_threads=num_threads, device=device)
+
+    monkeypatch.setitem(models.FAMILIES, "hf_w2vbert", Recorder)
+    models.load_model("w2vbert-ky", num_threads=2, device="cpu")
+    assert seen == {"paths": {"repo": "badrex/w2v-bert-2.0-kinyarwanda-asr"}, "num_threads": 2, "device": "cpu"}

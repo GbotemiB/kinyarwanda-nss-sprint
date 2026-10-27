@@ -1,0 +1,34 @@
+# Secrets
+.env
+
+# Data and audio
+data/*
+!data/.gitkeep
+*.wav
+*.mp3
+*.flac
+*.parquet
+
+# Models and caches
+checkpoints/
+*.ckpt
+*.pt
+*.safetensors
+.cache/
+huggingface/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Sprint documents (untracked for now)
+docs/
+
+# OS and editor
+.DS_Store
+
+# pixi
+.pixi/
