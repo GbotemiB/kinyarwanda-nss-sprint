@@ -53,7 +53,7 @@ What fits on about 4 GB: zero-shot NeMo Conformer (120M), Omnilingual CTC 300M, 
 | | Kinyarwanda | Rwandan English |
 |---|---|---|
 | Repo | `cdli/rwandan_kinyarwanda_nonstandard_speech_v1.0` | `cdli/rwandan_english_nonstandard_speech_v1.0` |
-| Access | **Granted** | Requested, pending |
+| Access | **Granted** | **Granted** (checked 24 Oct 2026) |
 | Hours / recordings / speakers | 61.7 / 14,739 / 61 | 32.7 / 7,592 / 44 |
 
 Both: recorded in Rwanda in 2026, indoors, low noise, tablet app, one utterance at a time from **picture and text prompts**; transcribed twice by certified speech-language pathologists (SLPs). Same speakers in both languages (not all spoke English).
@@ -98,9 +98,9 @@ CTC (connectionist temporal classification) models decode in one parallel pass, 
 | # | Model | Size | Loops? | Notes |
 |---|---|---|---|---|
 | 1 | **w2v-BERT 2.0 Kinyarwanda** `badrex/w2v-bert-2.0-kinyarwanda-asr` | ~600M | No (CTC) | Trained on 1,000 h Digital Umuganda Kaggle Track B; in-domain WER < 8.4%; CC-BY-4.0. ONNX + int8 export: `OpenVoiceOS/w2v-bert-2.0-kinyarwanda-onnx` |
-| 2 | **NVIDIA NeMo Conformer-CTC Large (Kinyarwanda)** `stt_rw_conformer_ctc_large` | ~120M | No (CTC) | ~2,000 h Common Voice; 18.22% WER / 5.45% CER on its test set. Smallest serious option. Check licence |
+| 2 | **NVIDIA NeMo Conformer-CTC Large (Kinyarwanda)** `stt_rw_conformer_ctc_large` | ~120M | No (CTC) | ~2,000 h Common Voice; 18.22% WER / 5.45% CER on its test set. Smallest serious option. Licence CC-BY-4.0 (checked on Hugging Face) |
 | 3 | **Omnilingual ASR CTC** (Meta) | 300M / 1B | No (CTC) | 1,600+ languages incl. Kinyarwanda; Apache 2.0; fairseq2 |
-| 4 | **Whisper large-v3-turbo Kinyarwanda** `leophill/whisper-large-v3-sn-kinyarwanda` (3rd place Kaggle Track A) | ~0.8B | Yes | Smaller decoder, faster than large-v3 |
+| 4 | **Whisper large-v3 Kinyarwanda** `leophill/whisper-large-v3-sn-kinyarwanda` (3rd place Kaggle Track A) | ~1.5B | Yes | Config shows 32 encoder and 32 decoder layers (full large-v3, 6.2 GB fp32), not turbo. Apache-2.0 |
 | 5 | **Whisper small**, CDLI two-stage recipe | ~0.2B | Yes | Stage 1 typical Kinyarwanda, stage 2 stuttered speech (encoder + output layer, decoder frozen, SpecAugment) |
 | 6 | Simba-S (UBC-NLP, EMNLP 2025), MMS-1B-all | varies | check | Multilingual African; quick zero-shot only |
 | ref | Sunbird Whisper large-v3 Kinyarwanda (1st place Kaggle Tracks B & C) | 1.5B | Yes | Strong comparison; too big to deploy |
@@ -236,3 +236,15 @@ kinyarwanda-nss-sprint/
 ├── data/           # git-ignored
 └── .env            # git-ignored
 ```
+
+## 15. Environment and smoke tests (24 to 27 October 2026)
+
+- Environment: pixi (`pixi.toml`, `pixi.lock`). `pixi install` on Mac, `pixi install -e cuda` on Windows (WSL2) or Linux. Colab uses `pip install -r requirements.txt` (see `notebooks/colab_smoke.ipynb`).
+- Samples: `pixi run python src/make_sample.py ky|en 20 4` writes 20 clips from 5 test speakers to `data/sample/<language>/` (git-ignored).
+- Smoke test on 3 Kinyarwanda clips (`src/smoke_models.py`, results appended to `results/smoke_models.csv`):
+  - `omni-300m-int8` (sherpa-onnx, 365 MB): works, about 1.2 s per clip on 4 CPU threads, 1.2 GB memory, no loops.
+  - `w2vbert-ky` (PyTorch fp32, 2.3 GB, Mac GPU): works, about 1.1 s per clip.
+  - `w2vbert-ky-int8` (ONNX, 584 MB): fails on the Mac. onnxruntime has no CPU `ConvInteger` kernel there. Not yet tried on Windows or Colab.
+  - `whisper-tiny`: environment check only (poor on Kinyarwanda).
+- Large Whisper models (`whisper-ky-leophill`, `whisper-ky-cdli`): to be run on Colab.
+- These are 3-clip smoke tests, not WER results.
