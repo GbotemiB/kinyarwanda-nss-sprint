@@ -248,3 +248,4 @@ kinyarwanda-nss-sprint/
   - `whisper-tiny`: environment check only (poor on Kinyarwanda).
 - Large Whisper models (`whisper-ky-leophill`, `whisper-ky-cdli`): to be run on Colab.
 - These are 3-clip smoke tests, not WER results.
+- Zero-shot comparison: `src/zero_shot.py <model> --n 50` (speaker-spread sample of the test split, resumable, writes `results/zero_shot/<model>.csv` and `results/zero_shot_summary.csv`). Scoring is in `src/scoring.py`, clip reading in `src/data.py`. `src/config.py` detects Colab, Kaggle or local and picks the results folder and secret source. Notebook: `notebooks/colab_kaggle_zero_shot.ipynb`.

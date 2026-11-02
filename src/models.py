@@ -167,15 +167,25 @@ class HfWhisper:
         gc = self.model.generation_config
         gc.language, gc.task, gc.num_beams, gc.do_sample = self.LANGUAGE, "transcribe", 1, False
         self.dtype = dtype
+        self.last_raw, self.last_fixed = [], []  # plain greedy text, and whether the loop fix was used
+
+    def _generate(self, feats, **kwargs):
+        with self.torch.inference_mode():
+            ids = self.model.generate(feats.to(self.device, self.dtype), max_new_tokens=200, **kwargs)
+        return self.processor.batch_decode(ids, skip_special_tokens=True)[0].strip()
 
     def transcribe(self, arrays):
-        texts = []
+        """Return the final texts. A clip that looks like a loop is decoded again with repeated
+        4-word sequences blocked (as in baseline_ky_nss.py). The plain text is kept in last_raw."""
+        texts, self.last_raw, self.last_fixed = [], [], []
         for a in arrays:  # one clip at a time
             feats = self.processor.feature_extractor(
                 np.asarray(a, dtype=np.float32), sampling_rate=SR, return_tensors="pt").input_features
-            with self.torch.inference_mode():
-                ids = self.model.generate(feats.to(self.device, self.dtype), max_new_tokens=200)
-            texts.append(self.processor.batch_decode(ids, skip_special_tokens=True)[0].strip())
+            raw = self._generate(feats)
+            fixed = looks_like_loop(raw)
+            texts.append(self._generate(feats, no_repeat_ngram_size=4) if fixed else raw)
+            self.last_raw.append(raw)
+            self.last_fixed.append(fixed)
         return texts
 
 
