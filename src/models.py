@@ -2,11 +2,13 @@
 # Every model object has: transcribe(list of 16 kHz mono float32 arrays) -> list of str.
 # Heavy imports (onnxruntime, sherpa_onnx) happen inside the loaders, so this file imports fast.
 import zlib
+from pathlib import Path
 
 import numpy as np
 from huggingface_hub import hf_hub_download
 
 SR = 16000
+ROOT = Path(__file__).resolve().parent.parent
 
 # family: which loader class to use. files: the only files we download from the repo.
 MODELS = {
@@ -19,6 +21,11 @@ MODELS = {
         "family": "hf_w2vbert",
         "repo": "badrex/w2v-bert-2.0-kinyarwanda-asr",
         "files": [],  # loaded with from_pretrained (2.3 GB, fp32)
+    },
+    "w2vbert-ky-ft": {
+        "family": "hf_w2vbert",
+        "repo": str(ROOT / "runs" / "w2vbert-ky-ft" / "best"),  # our fine-tuned copy, a local folder (git-ignored)
+        "files": [],
     },
     "w2vbert-ky-qint8": {
         "family": "hf_w2vbert",

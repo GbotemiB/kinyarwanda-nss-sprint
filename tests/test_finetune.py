@@ -123,6 +123,37 @@ def test_build_training_args_selects_best_by_validation_wer(tmp_path):
     assert t.gradient_accumulation_steps * t.per_device_train_batch_size == 16
 
 
+def test_hub_push_is_off_by_default(tmp_path):
+    a = ft.parse_args(["--cpu"])
+    assert a.hub_model_id is None and ft.hub_args(a) == {}
+    assert ft.build_training_args(a, tmp_path, fp16=False).push_to_hub is False
+
+
+def test_hub_args_are_private_and_push_checkpoints_when_a_repo_is_given(tmp_path):
+    a = ft.parse_args(["--cpu", "--hub_model_id", "someone/w2vbert-ky-ft"])
+    assert ft.hub_args(a) == {"push_to_hub": True, "hub_model_id": "someone/w2vbert-ky-ft",
+                              "hub_strategy": "checkpoint", "hub_private_repo": True}
+    t = ft.build_training_args(a, tmp_path, fp16=False)
+    assert t.push_to_hub is True and t.hub_model_id == "someone/w2vbert-ky-ft"
+    assert t.hub_strategy == "checkpoint" and t.hub_private_repo is True
+
+
+def test_check_weights_file_accepts_standard_names(tmp_path):
+    (tmp_path / "model.safetensors").write_bytes(b"x")
+    assert ft.check_weights_file(tmp_path) is True
+
+
+def test_check_weights_file_accepts_a_shard_index(tmp_path):
+    (tmp_path / "model.safetensors.index.json").write_text("{}")
+    assert ft.check_weights_file(tmp_path) is True
+
+
+def test_check_weights_file_warns_for_a_shard_without_index(tmp_path, capsys):
+    (tmp_path / "model-001.safetensors").write_bytes(b"x")
+    assert ft.check_weights_file(tmp_path) is False
+    assert "model-001.safetensors" in capsys.readouterr().out
+
+
 def test_default_arguments_match_the_plan():
     a = ft.parse_args([])
     assert a.run_name == "w2vbert-ky-ft" and a.lr == 2e-5 and a.epochs == 5 and a.eval_test is False

@@ -1,7 +1,7 @@
 # Zero-shot test of one registry model on the test split, with CDLI-style scoring.
 # Resumable: every clip is written to the CSV as soon as it is done, and clips already in the CSV
 # are skipped on restart. Default is 50 clips spread over the test speakers (use --all for the full set).
-# Usage: pixi run python src/zero_shot.py <model name> [--n 50 | --all] [--threads 4] [--device cuda]
+# Usage: pixi run python src/zero_shot.py <model name> [--n 50 | --all] [--split test|validation] [--threads 4] [--device cuda]
 import argparse
 import time
 
@@ -38,18 +38,21 @@ def make_row(meta, prediction, raw, fixed, seconds):
 
 
 def update_summary(path, row):
-    """Keep one summary row per (model, n clips). A rerun replaces its old row."""
+    """Keep one summary row per (model, split, n clips). A rerun replaces its old row.
+    Old rows without a split column are test rows."""
     new = pd.DataFrame([row])
     if path.exists():
         old = pd.read_csv(path)
-        same = (old["model"] == row["model"]) & (old["clips"] == row["clips"])
+        old_split = old["split"].fillna("test") if "split" in old else pd.Series("test", index=old.index)
+        row_split = row["split"] if "split" in row else "test"
+        same = (old["model"] == row["model"]) & (old["clips"] == row["clips"]) & (old_split == row_split)
         new = pd.concat([old[~same], new], ignore_index=True)
     new.to_csv(path, index=False)
 
 
-def make_summary(name, df, kinds, device, peak):
+def make_summary(name, df, kinds, device, peak, split="test"):
     """One summary row for a scored frame. `kinds` is scoring.by_prompt_type(df)."""
-    return {"model": name, "clips": len(df), "speakers": df["speaker_id"].nunique(), **scoring.score(df),
+    return {"model": name, "split": split, "clips": len(df), "speakers": df["speaker_id"].nunique(), **scoring.score(df),
             "text_prompt_WER": kinds["WER"]["text prompt"] if "text prompt" in kinds.index else None,
             "picture_prompt_WER": kinds["WER"]["picture prompt"] if "picture prompt" in kinds.index else None,
             "device": device, "peak_memory_gb": peak}
@@ -63,15 +66,15 @@ def peak_memory(device):
     return peak_rss_gb()
 
 
-def run(name, n, threads, device):
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / f"{name}.csv"
+def run(name, n, threads, device, split="test"):
+    out = OUT_DIR / f"{name}.csv" if split == "test" else OUT_DIR / split / f"{name}.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
     config.hf_login()
 
-    selected = data.select_clips(LANGUAGE, n)
+    selected = data.select_clips(LANGUAGE, n, split)
     done = set(read_done(out)["audio_id"])
     todo = [r for r in selected if r["audio_id"] not in done]
-    print(f"{name}: {len(selected)} clips selected, {len(done & {r['audio_id'] for r in selected})} already done, "
+    print(f"{name} ({split}): {len(selected)} clips selected, {len(done & {r['audio_id'] for r in selected})} already done, "
           f"{len(todo)} to run")
 
     if todo:
@@ -80,7 +83,7 @@ def run(name, n, threads, device):
         used_device = getattr(model, "device", "cpu")
         print(f"loaded in {time.time() - t0:.1f} s on {used_device}")
         model.transcribe([[0.0] * 16000])  # warm-up, so the first clip's time is fair
-        for k, (meta, audio) in enumerate(data.iter_audio(LANGUAGE, todo), 1):
+        for k, (meta, audio) in enumerate(data.iter_audio(LANGUAGE, todo, split), 1):
             t0 = time.time()
             pred = model.transcribe([audio])[0]
             secs = time.time() - t0
@@ -97,7 +100,7 @@ def run(name, n, threads, device):
     df = df[df["audio_id"].isin({r["audio_id"] for r in selected})]  # score only the selected clips
     df = df.merge(data.load_speaker_metadata(LANGUAGE), on="speaker_id", how="left")
     kinds = scoring.by_prompt_type(df)
-    summary = make_summary(name, df, kinds, used_device, peak)
+    summary = make_summary(name, df, kinds, used_device, peak, split)
     print("\n" + "\n".join(f"  {k}: {v}" for k, v in summary.items()))
     print("\nWER and CER by prompt type (text = read sentences, picture = free descriptions):")
     print(kinds.to_string())
@@ -111,8 +114,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("model", choices=sorted(models.MODELS))
     ap.add_argument("--n", type=int, default=50, help="clips, spread over the test speakers")
-    ap.add_argument("--all", action="store_true", help="the full test split (1,169 clips)")
+    ap.add_argument("--all", action="store_true", help="the whole split (test 1,169 clips, validation 518)")
+    ap.add_argument("--split", choices=["test", "validation"], default="test")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--device", default=None, help="cuda, mps or cpu (default: automatic)")
     a = ap.parse_args()
-    run(a.model, None if a.all else a.n, a.threads, a.device)
+    run(a.model, None if a.all else a.n, a.threads, a.device, a.split)

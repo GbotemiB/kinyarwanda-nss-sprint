@@ -38,6 +38,29 @@ def test_empty_prediction_counts_as_full_error():
     assert scoring.score(df)["WER"] == 100.0
 
 
+def test_cer_nospace_ignores_word_splitting_but_cer_does_not():
+    df = scoring.prepare(_frame(["buri kwezi"], ["burikwezi"]))
+    s = scoring.score(df)
+    assert s["CER_nospace"] == 0
+    assert s["CER"] > 0
+
+
+def test_cer_nospace_is_zero_for_a_perfect_prediction():
+    df = scoring.prepare(_frame(["mu muhanda", "ni byiza"], ["mu muhanda", "ni byiza"]))
+    assert scoring.score(df)["CER_nospace"] == 0
+
+
+def test_cer_nospace_counts_empty_prediction_as_full_error():
+    df = scoring.prepare(_frame(["mu muhanda"], [""]))
+    assert scoring.score(df)["CER_nospace"] == 100.0
+
+
+def test_cer_nospace_counts_a_real_character_error():
+    # "abcdefgh" against "abcdefxh": 1 substitution in 8 characters, however the spaces fall
+    df = scoring.prepare(_frame(["abcd efgh"], ["abcdef xh"]))
+    assert scoring.score(df)["CER_nospace"] == 12.5
+
+
 def test_utterance_wer_is_capped_at_one():
     df = scoring.prepare(_frame(["a"], ["x y z w v"]))
     assert df["utt_wer"].iloc[0] == 1.0

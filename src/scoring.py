@@ -24,6 +24,11 @@ def prepare(df):
     return df
 
 
+def cer_nospace(refs, preds):
+    """Pooled CER with all spaces removed, so word-splitting differences ("buri kwezi" vs "burikwezi") do not count."""
+    return jiwer.cer([r.replace(" ", "") for r in refs], [p.replace(" ", "") for p in preds])
+
+
 def score(df):
     """Summary numbers for a prepared frame. WER and CER are in percent."""
     refs = list(df["ref_n"])
@@ -31,6 +36,7 @@ def score(df):
         "utts": len(df),
         "WER": round(jiwer.wer(refs, list(df["pred_n"])) * 100, 1),
         "CER": round(jiwer.cer(refs, list(df["pred_n"])) * 100, 1),
+        "CER_nospace": round(cer_nospace(refs, list(df["pred_n"])) * 100, 1),
         "utt_WER": round(df["utt_wer"].mean() * 100, 1),
         "raw_WER": round(jiwer.wer(refs, list(df["raw_n"])) * 100, 1),
         "raw_CER": round(jiwer.cer(refs, list(df["raw_n"])) * 100, 1),
