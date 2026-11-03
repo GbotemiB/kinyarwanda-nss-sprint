@@ -156,7 +156,9 @@ def build_training_args(a, output_dir, fp16):
         eval_strategy="steps", eval_steps=a.eval_steps, save_strategy="steps", save_steps=a.eval_steps,
         save_total_limit=3, load_best_model_at_end=True, metric_for_best_model="wer", greater_is_better=False,
         logging_steps=25, report_to="none", remove_unused_columns=False, dataloader_num_workers=a.workers,
-        eval_accumulation_steps=8, use_cpu=a.cpu, seed=42, label_names=["labels"], **hub_args(a))
+        eval_accumulation_steps=8, use_cpu=a.cpu, seed=42, label_names=["labels"],
+        # two GPUs: masked_spec_embed gets no gradient in a step with no SpecAugment mask, and DDP fails without this
+        ddp_find_unused_parameters=True, **hub_args(a))
 
 
 def peak_memory_callback():

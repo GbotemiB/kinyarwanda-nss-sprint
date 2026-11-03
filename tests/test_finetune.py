@@ -181,6 +181,11 @@ def test_resolve_accum_rejects_a_batch_that_does_not_divide():
         ft.resolve_accum(a, world=2)
 
 
+def test_training_args_allow_unused_parameters_for_ddp(tmp_path):
+    t = ft.build_training_args(ft.parse_args(["--cpu"]), tmp_path, fp16=False)
+    assert t.ddp_find_unused_parameters is True and t.gradient_checkpointing is True
+
+
 def test_training_args_use_the_torchrun_world_size(tmp_path, monkeypatch):
     monkeypatch.setattr(ft, "world_size", lambda: 2)  # the real WORLD_SIZE variable would start distributed mode
     t = ft.build_training_args(ft.parse_args(["--cpu"]), tmp_path, fp16=False)
