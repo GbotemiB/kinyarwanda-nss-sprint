@@ -8,7 +8,9 @@ import pandas as pd
 import config
 from make_sample import decode_audio
 
-SHARDS = ["data/test-00000-of-00002.parquet", "data/test-00001-of-00002.parquet"]
+SPLIT_SHARDS = {"test": ["data/test-00000-of-00002.parquet", "data/test-00001-of-00002.parquet"],
+                "validation": ["data/validation-00000-of-00001.parquet"]}
+SHARDS = SPLIT_SHARDS["test"]
 
 
 def load_speaker_metadata(language):
@@ -48,12 +50,12 @@ def _open(language, shard):
     return HfFileSystem().open(f"datasets/{config.REPOS[language]}/{shard}", "rb")
 
 
-def select_clips(language, n):
-    """Metadata rows (no audio) for the chosen clips. Each row gets '_shard' and '_row' for later reading."""
+def select_clips(language, n, split="test"):
+    """Metadata rows (no audio) for the chosen clips of a split (test or validation). Each row gets '_shard' and '_row' for later reading."""
     import pyarrow.parquet as pq
 
     rows = []
-    for si, shard in enumerate(SHARDS):
+    for si, shard in enumerate(SPLIT_SHARDS[split]):
         with _open(language, shard) as f:
             pf = pq.ParquetFile(f)
             meta = pf.read(columns=[c for c in pf.schema_arrow.names if c != "audio"]).to_pylist()
@@ -64,11 +66,11 @@ def select_clips(language, n):
     return [rows[i] for i in choose_rows([f"{r['speaker_id']}|{r['prompt_type']}" for r in rows], n)]
 
 
-def iter_audio(language, selected):
+def iter_audio(language, selected, split="test"):
     """Yield (metadata row, 16 kHz mono float32 array). Reads one parquet row group at a time."""
     import pyarrow.parquet as pq
 
-    for si, shard in enumerate(SHARDS):
+    for si, shard in enumerate(SPLIT_SHARDS[split]):
         wanted = {r["_row"]: r for r in selected if r["_shard"] == si}
         if not wanted:
             continue

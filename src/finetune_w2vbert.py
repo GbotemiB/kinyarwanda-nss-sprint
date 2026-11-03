@@ -3,9 +3,11 @@
 # Never trains on `extra`, and the script stops if a speaker is in train and in any other split.
 # Targets are verbatim (stutter repetitions kept). Resumes from the last checkpoint if the run folder has one.
 # Usage: pixi run python src/finetune_w2vbert.py --run_name w2vbert-ky-ft [--epochs 5] [--eval_test]
+#        [--hub_model_id user/repo]  (uploads checkpoints to a private Hugging Face repo as they are saved)
 #        Quick checks: --smoke --cpu --max_steps 4 --eval_steps 2 --batch 2 --accum 1 --workers 0
 import argparse
 import json
+from pathlib import Path
 
 import jiwer
 import numpy as np
@@ -62,7 +64,30 @@ def parse_args(argv=None):
     ap.add_argument("--smoke", action="store_true", help="read one shard per split (small download)")
     ap.add_argument("--cpu", action="store_true", help="train on the CPU")
     ap.add_argument("--eval_test", action="store_true", help="score the best model on the test split at the end")
+    ap.add_argument("--hub_model_id", default=None,
+                    help="push checkpoints to this PRIVATE Hugging Face repo, e.g. user/w2vbert-ky-ft (needs a write token)")
     return ap.parse_args(argv)
+
+
+def hub_args(a):
+    """TrainingArguments options for pushing to the Hub. Empty unless --hub_model_id is given."""
+    if not a.hub_model_id:
+        return {}
+    # "checkpoint" also uploads the last checkpoint folder (with optimizer state) so a run can be resumed elsewhere
+    return {"push_to_hub": True, "hub_model_id": a.hub_model_id, "hub_strategy": "checkpoint",
+            "hub_private_repo": True}
+
+
+def check_weights_file(folder):
+    """True if `folder` has a weights file that from_pretrained can find. Otherwise print what is there."""
+    folder = Path(folder)
+    names = sorted(p.name for p in folder.glob("*"))
+    ok = any(n in names for n in ("model.safetensors", "model.safetensors.index.json",
+                                  "pytorch_model.bin", "pytorch_model.bin.index.json"))
+    if not ok:
+        found = [n for n in names if n.endswith((".safetensors", ".bin"))]
+        print(f"WARNING: {folder} has no model.safetensors or index file, from_pretrained will not load it. Weight files: {found}")
+    return ok
 
 
 def build_training_args(a, output_dir, fp16):
@@ -76,7 +101,7 @@ def build_training_args(a, output_dir, fp16):
         eval_strategy="steps", eval_steps=a.eval_steps, save_strategy="steps", save_steps=a.eval_steps,
         save_total_limit=3, load_best_model_at_end=True, metric_for_best_model="wer", greater_is_better=False,
         logging_steps=25, report_to="none", remove_unused_columns=False, dataloader_num_workers=a.workers,
-        eval_accumulation_steps=8, use_cpu=a.cpu, seed=42, label_names=["labels"])
+        eval_accumulation_steps=8, use_cpu=a.cpu, seed=42, label_names=["labels"], **hub_args(a))
 
 
 def peak_memory_callback():
@@ -108,7 +133,7 @@ def evaluate_test(trainer, processor, a, run_name):
 
     scored = scoring.prepare(df).merge(data.load_speaker_metadata("ky"), on="speaker_id", how="left")
     kinds = scoring.by_prompt_type(scored)
-    summary = zero_shot.make_summary(run_name, scored, kinds, "cuda" if torch.cuda.is_available() else "cpu", None)
+    summary = zero_shot.make_summary(run_name, scored, kinds, "cuda" if torch.cuda.is_available() else "cpu", None, "test")
     print("\nTest split, best checkpoint:\n" + "\n".join(f"  {k}: {v}" for k, v in summary.items()))
     print("\nBy prompt type:\n" + kinds.to_string())
     print("\nUtterance WER by severity, speaker-averaged:\n" + scoring.by_severity(scored).to_string())
@@ -156,6 +181,9 @@ def main(a):
     best = output_dir / "best"
     trainer.save_model(str(best))  # the best checkpoint by validation WER (load_best_model_at_end)
     processor.save_pretrained(str(best))
+    check_weights_file(best)
+    if a.hub_model_id:
+        trainer.push_to_hub(commit_message="best model by validation WER")
     final = trainer.evaluate()
     (output_dir / "summary.json").write_text(json.dumps({"args": vars(a), "validation": final,
                                                          "log": trainer.state.log_history}, indent=1))

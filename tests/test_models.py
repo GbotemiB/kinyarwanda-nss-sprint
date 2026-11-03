@@ -117,6 +117,22 @@ def test_quantized_entry_is_flagged_and_shares_the_fp32_repo():
     assert "quantize" not in models.MODELS["w2vbert-ky"]
 
 
+def test_finetuned_entry_points_at_local_best_folder(monkeypatch):
+    seen = {}
+
+    class Recorder:
+        def __init__(self, paths, num_threads, device):
+            seen["paths"] = paths
+
+    spec = models.MODELS["w2vbert-ky-ft"]
+    assert spec["family"] == "hf_w2vbert" and spec["files"] == []
+    assert Path(spec["repo"]).is_absolute()
+    assert Path(spec["repo"]).parts[-3:] == ("runs", "w2vbert-ky-ft", "best")
+    monkeypatch.setitem(models.FAMILIES, "hf_w2vbert", Recorder)
+    models.load_model("w2vbert-ky-ft")
+    assert seen["paths"]["repo"] == spec["repo"]
+
+
 def test_load_model_passes_quantize_flag(monkeypatch):
     seen = {}
 
