@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+from unittest.mock import MagicMock
+
 import numpy as np
 import pytest
 import torch
@@ -154,9 +156,122 @@ def test_check_weights_file_warns_for_a_shard_without_index(tmp_path, capsys):
     assert "model-001.safetensors" in capsys.readouterr().out
 
 
+# --- two GPUs
+def test_world_size_reads_torchrun_variable(monkeypatch):
+    monkeypatch.delenv("WORLD_SIZE", raising=False)
+    assert ft.world_size() == 1
+    monkeypatch.setenv("WORLD_SIZE", "2")
+    assert ft.world_size() == 2
+
+
+def test_resolve_accum_keeps_the_effective_batch_on_one_and_two_gpus():
+    a = ft.parse_args(["--batch", "4"])
+    assert ft.resolve_accum(a, world=1) == 4
+    assert ft.resolve_accum(a, world=2) == 2
+
+
+def test_resolve_accum_explicit_value_wins():
+    a = ft.parse_args(["--accum", "3"])
+    assert ft.resolve_accum(a, world=2) == 3
+
+
+def test_resolve_accum_rejects_a_batch_that_does_not_divide():
+    a = ft.parse_args(["--batch", "3"])
+    with pytest.raises(AssertionError, match="multiple"):
+        ft.resolve_accum(a, world=2)
+
+
+def test_training_args_use_the_torchrun_world_size(tmp_path, monkeypatch):
+    monkeypatch.setattr(ft, "world_size", lambda: 2)  # the real WORLD_SIZE variable would start distributed mode
+    t = ft.build_training_args(ft.parse_args(["--cpu"]), tmp_path, fp16=False)
+    assert t.gradient_accumulation_steps == 2 and t.per_device_train_batch_size == 4
+
+
+class FakeTrainer:
+    def __init__(self, main):
+        self.main, self.predicted = main, False
+
+    def predict(self, dataset):
+        self.predicted = True
+        return object()
+
+    def is_world_process_zero(self):
+        return self.main
+
+
+def test_evaluate_test_predicts_on_every_process_but_only_the_main_one_reports(monkeypatch):
+    monkeypatch.setattr(td, "load_split", lambda *a, **k: object())
+    monkeypatch.setattr(td, "SpeechDataset", lambda *a, **k: None)
+    trainer = FakeTrainer(main=False)
+    processor = type("P", (), {"tokenizer": None})()
+    assert ft.evaluate_test(trainer, processor, ft.parse_args(["--smoke"]), "x") is None
+    assert trainer.predicted is True  # a worker process stops after predict (it has no `out.metrics` use)
+
+
+# --- resume from the Hub
+def test_find_resume_checkpoint_none_for_an_empty_folder(tmp_path):
+    assert ft.find_resume_checkpoint(tmp_path) is None
+
+
+def test_find_resume_checkpoint_uses_the_hub_copy_when_there_is_no_local_checkpoint(tmp_path):
+    (tmp_path / "last-checkpoint").mkdir()
+    assert ft.find_resume_checkpoint(tmp_path) == str(tmp_path / "last-checkpoint")
+
+
+def test_find_resume_checkpoint_prefers_the_newest_local_checkpoint(tmp_path):
+    (tmp_path / "last-checkpoint").mkdir()
+    (tmp_path / "checkpoint-5").mkdir()
+    (tmp_path / "checkpoint-10").mkdir()
+    assert ft.find_resume_checkpoint(tmp_path) == str(tmp_path / "checkpoint-10")
+
+
+def test_fetch_skips_the_download_when_a_local_checkpoint_exists(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    (tmp_path / "checkpoint-5").mkdir()
+
+    def boom(*a, **k):
+        raise AssertionError("must not download")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", boom)
+    assert ft.fetch_last_checkpoint("u/r", tmp_path) is False
+
+
+def test_fetch_downloads_last_checkpoint_into_the_run_folder(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    def fake(repo_id, allow_patterns, local_dir):
+        assert repo_id == "u/r" and allow_patterns == ["last-checkpoint/*"] and local_dir == str(tmp_path)
+        (tmp_path / "last-checkpoint").mkdir()
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", fake)
+    assert ft.fetch_last_checkpoint("u/r", tmp_path) is True
+    assert ft.find_resume_checkpoint(tmp_path) == str(tmp_path / "last-checkpoint")
+
+
+def test_fetch_returns_false_when_the_repo_has_no_last_checkpoint(tmp_path, monkeypatch, capsys):
+    import huggingface_hub
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *a, **k: None)
+    assert ft.fetch_last_checkpoint("u/r", tmp_path) is False
+    assert "no last-checkpoint" in capsys.readouterr().out
+
+
+def test_fetch_returns_false_when_the_repo_does_not_exist(tmp_path, monkeypatch):
+    import huggingface_hub
+    from huggingface_hub.errors import RepositoryNotFoundError
+
+    def missing(*a, **k):
+        raise RepositoryNotFoundError("not found", response=MagicMock())
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", missing)
+    assert ft.fetch_last_checkpoint("u/r", tmp_path) is False
+
+
 def test_default_arguments_match_the_plan():
     a = ft.parse_args([])
     assert a.run_name == "w2vbert-ky-ft" and a.lr == 2e-5 and a.epochs == 5 and a.eval_test is False
+    assert a.effective_batch == 16 and a.accum is None and a.fetch_only is False
 
 
 def test_tokenizer_round_trip_with_the_real_model_if_it_is_cached():

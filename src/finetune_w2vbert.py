@@ -5,8 +5,12 @@
 # Usage: pixi run python src/finetune_w2vbert.py --run_name w2vbert-ky-ft [--epochs 5] [--eval_test]
 #        [--hub_model_id user/repo]  (uploads checkpoints to a private Hugging Face repo as they are saved)
 #        Quick checks: --smoke --cpu --max_steps 4 --eval_steps 2 --batch 2 --accum 1 --workers 0
+# Two GPUs (Kaggle T4 x2): torchrun --nproc_per_node 2 src/finetune_w2vbert.py ... (one process per GPU).
+#        The accumulation steps then shrink so the effective batch stays at --effective_batch (default 16).
+# New session with an empty disk: python src/finetune_w2vbert.py --run_name X --hub_model_id user/repo --fetch_only
 import argparse
 import json
+import os
 from pathlib import Path
 
 import jiwer
@@ -52,7 +56,10 @@ def parse_args(argv=None):
     ap.add_argument("--max_steps", type=int, default=-1, help="overrides epochs (use for the pilot)")
     ap.add_argument("--lr", type=float, default=2e-5)
     ap.add_argument("--batch", type=int, default=4, help="clips per step on the device")
-    ap.add_argument("--accum", type=int, default=4, help="gradient accumulation (effective batch = batch x accum)")
+    ap.add_argument("--effective_batch", type=int, default=16,
+                    help="clips per optimiser step over all GPUs; accumulation steps are worked out from it")
+    ap.add_argument("--accum", type=int, default=None,
+                    help="gradient accumulation steps. Overrides the value worked out from --effective_batch")
     ap.add_argument("--warmup", type=float, default=0.1, help="share of steps used for warm-up")
     ap.add_argument("--eval_steps", type=int, default=500, help="evaluate and save a checkpoint this often")
     ap.add_argument("--patience", type=int, default=4, help="stop after this many evaluations with no gain")
@@ -66,7 +73,55 @@ def parse_args(argv=None):
     ap.add_argument("--eval_test", action="store_true", help="score the best model on the test split at the end")
     ap.add_argument("--hub_model_id", default=None,
                     help="push checkpoints to this PRIVATE Hugging Face repo, e.g. user/w2vbert-ky-ft (needs a write token)")
+    ap.add_argument("--fetch_only", action="store_true",
+                    help="download last-checkpoint/ from --hub_model_id into the run folder (if it has none), then exit")
     return ap.parse_args(argv)
+
+
+def world_size():
+    """Number of training processes. torchrun sets WORLD_SIZE. 1 when run with plain python."""
+    return int(os.environ["WORLD_SIZE"]) if "WORLD_SIZE" in os.environ else 1
+
+
+def resolve_accum(a, world=None):
+    """Gradient accumulation steps so that batch x accum x processes equals --effective_batch."""
+    if a.accum is not None:
+        return a.accum
+    world = world or world_size()
+    per_step = a.batch * world
+    assert a.effective_batch % per_step == 0, (
+        f"--effective_batch {a.effective_batch} is not a multiple of batch {a.batch} x {world} processes")
+    return a.effective_batch // per_step
+
+
+def find_resume_checkpoint(output_dir):
+    """The checkpoint to resume from: the newest checkpoint-N folder, else last-checkpoint/ (from the Hub)."""
+    from transformers.trainer_utils import get_last_checkpoint
+
+    local = get_last_checkpoint(str(output_dir))
+    if local:
+        return local
+    hub_copy = Path(output_dir) / "last-checkpoint"
+    return str(hub_copy) if hub_copy.is_dir() else None
+
+
+def fetch_last_checkpoint(repo_id, output_dir):
+    """Download last-checkpoint/ from the Hub repo into the run folder, unless the folder already has a
+    checkpoint. Returns True if something was downloaded. Needs a read token, the repo is private."""
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import RepositoryNotFoundError
+
+    if find_resume_checkpoint(output_dir):
+        print(f"{output_dir} already has a checkpoint, nothing to download")
+        return False
+    try:
+        snapshot_download(repo_id, allow_patterns=["last-checkpoint/*"], local_dir=str(output_dir))
+    except RepositoryNotFoundError:
+        print(f"Hub repo {repo_id} not found, starting a new run")
+        return False
+    found = (Path(output_dir) / "last-checkpoint").is_dir()
+    print(f"Downloaded last-checkpoint/ from {repo_id}" if found else f"{repo_id} has no last-checkpoint/, starting a new run")
+    return found
 
 
 def hub_args(a):
@@ -95,7 +150,7 @@ def build_training_args(a, output_dir, fp16):
 
     return TrainingArguments(
         output_dir=str(output_dir), per_device_train_batch_size=a.batch, per_device_eval_batch_size=a.batch,
-        gradient_accumulation_steps=a.accum, learning_rate=a.lr, num_train_epochs=a.epochs, max_steps=a.max_steps,
+        gradient_accumulation_steps=resolve_accum(a), learning_rate=a.lr, num_train_epochs=a.epochs, max_steps=a.max_steps,
         warmup_steps=a.warmup, lr_scheduler_type="linear", weight_decay=0.0, fp16=fp16,
         gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
         eval_strategy="steps", eval_steps=a.eval_steps, save_strategy="steps", save_steps=a.eval_steps,
@@ -121,7 +176,9 @@ def evaluate_test(trainer, processor, a, run_name):
     import zero_shot
 
     ds = train_data.load_split("test", smoke=a.smoke, max_clips=a.max_test_clips)
-    out = trainer.predict(train_data.SpeechDataset(ds, processor.tokenizer))
+    out = trainer.predict(train_data.SpeechDataset(ds, processor.tokenizer))  # every process must take part
+    if not trainer.is_world_process_zero():
+        return
     preds = decode_ids(out.predictions, processor.tokenizer)
     df = pd.DataFrame({"audio_id": ds["audio_id"], "speaker_id": [s.strip() for s in ds["speaker_id"]],
                        "prompt_type": ds["prompt_type"], "audio_length": ds["audio_length"],
@@ -144,13 +201,19 @@ def evaluate_test(trainer, processor, a, run_name):
 
 
 def main(a):
-    from transformers import (AutoModelForCTC, AutoProcessor, EarlyStoppingCallback, Trainer, set_seed)
-    from transformers.trainer_utils import get_last_checkpoint
+    from transformers import AutoModelForCTC, AutoProcessor, EarlyStoppingCallback, Trainer, set_seed
 
     config.hf_login()
     set_seed(42)
     output_dir = config.RUNS_DIR / a.run_name
     output_dir.mkdir(parents=True, exist_ok=True)
+    if a.fetch_only:
+        assert a.hub_model_id, "--fetch_only needs --hub_model_id"
+        fetch_last_checkpoint(a.hub_model_id, output_dir)
+        return
+    if torch.cuda.device_count() > 1 and not a.cpu and "WORLD_SIZE" not in os.environ:
+        print("WARNING: several GPUs but not started with torchrun. Trainer would use DataParallel, which is slow. "
+              "Use: torchrun --nproc_per_node 2 src/finetune_w2vbert.py ...")
 
     speakers = train_data.split_speakers()  # speaker rule: no overlap, and `extra` is never loaded
     train_data.check_no_overlap(speakers["train"], {k: v for k, v in speakers.items() if k != "train"})
@@ -174,20 +237,23 @@ def main(a):
         compute_metrics=make_compute_metrics(processor.tokenizer), processing_class=processor,
         callbacks=[EarlyStoppingCallback(early_stopping_patience=a.patience), peak_memory_callback()])
 
-    last = get_last_checkpoint(str(output_dir))
+    last = find_resume_checkpoint(output_dir)
     print(f"Resuming from {last}" if last else "Starting a new run")
     trainer.train(resume_from_checkpoint=last)
 
     best = output_dir / "best"
     trainer.save_model(str(best))  # the best checkpoint by validation WER (load_best_model_at_end)
-    processor.save_pretrained(str(best))
-    check_weights_file(best)
+    main_process = trainer.is_world_process_zero()  # with two GPUs only process 0 writes files
+    if main_process:
+        processor.save_pretrained(str(best))
+        check_weights_file(best)
     if a.hub_model_id:
         trainer.push_to_hub(commit_message="best model by validation WER")
-    final = trainer.evaluate()
-    (output_dir / "summary.json").write_text(json.dumps({"args": vars(a), "validation": final,
-                                                         "log": trainer.state.log_history}, indent=1))
-    print(f"\nBest model saved to {best}\nValidation: {final}")
+    final = trainer.evaluate()  # every process must take part
+    if main_process:
+        (output_dir / "summary.json").write_text(json.dumps({"args": vars(a), "validation": final,
+                                                             "log": trainer.state.log_history}, indent=1))
+        print(f"\nBest model saved to {best}\nValidation: {final}")
     if a.eval_test:
         evaluate_test(trainer, processor, a, a.run_name)
 

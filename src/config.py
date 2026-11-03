@@ -33,9 +33,10 @@ def _results_dir():
 
 
 def _runs_dir():
-    """Where training runs (checkpoints) go. Colab: Drive, so a disconnect cannot lose them."""
+    """Where training runs (checkpoints) go. Colab: Drive, so a disconnect cannot lose them.
+    Kaggle: /kaggle/temp, because /kaggle/working is capped at about 20 GB and checkpoints are large."""
     if PLATFORM == "kaggle":
-        return Path("/kaggle/working/runs")
+        return Path("/kaggle/temp/runs")
     if PLATFORM == "colab" and Path("/content/drive/MyDrive").exists():
         return Path("/content/drive/MyDrive/cdli_runs")
     return ROOT / "runs"

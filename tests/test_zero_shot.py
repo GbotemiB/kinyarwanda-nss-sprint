@@ -172,3 +172,9 @@ def test_get_secret_reads_environment_and_returns_none_when_missing(monkeypatch)
     assert config.get_secret("MY_SECRET") == "abc"
     monkeypatch.delenv("MY_SECRET")
     assert config.get_secret("MY_SECRET") is None
+
+
+def test_runs_dir_on_kaggle_is_the_uncapped_temp_folder(monkeypatch):
+    monkeypatch.setattr(config, "PLATFORM", "kaggle")
+    assert config._runs_dir() == Path("/kaggle/temp/runs")
+    assert config._results_dir() == Path("/kaggle/working/results")  # results stay in the saved output folder
