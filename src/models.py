@@ -20,6 +20,12 @@ MODELS = {
         "repo": "badrex/w2v-bert-2.0-kinyarwanda-asr",
         "files": [],  # loaded with from_pretrained (2.3 GB, fp32)
     },
+    "w2vbert-ky-qint8": {
+        "family": "hf_w2vbert",
+        "repo": "badrex/w2v-bert-2.0-kinyarwanda-asr",
+        "files": [],
+        "quantize": True,  # PyTorch dynamic int8 on the Linear layers, CPU only
+    },
     "whisper-ky-leophill": {
         "family": "hf_whisper",
         "repo": "leophill/whisper-large-v3-sn-kinyarwanda",  # full large-v3 (32 decoder layers), 6.2 GB
@@ -121,6 +127,33 @@ class OnnxW2vBert:
         return texts
 
 
+def quantize_linear_int8(model):
+    """Dynamic int8 quantisation of the Linear layers (weights int8, activations quantised on the fly)."""
+    import platform
+
+    import torch
+    from torch.ao.quantization import quantize_dynamic
+
+    torch.backends.quantized.engine = "qnnpack" if platform.machine() in {"arm64", "aarch64"} else "fbgemm"
+    return quantize_dynamic(model, {torch.nn.Linear}, dtype=torch.qint8)
+
+
+def weights_size_mb(model):
+    """Size of the weights in MB, counting int8 for quantised Linear layers. Counts bytes directly, no pickling."""
+    from torch.ao.nn.quantized.dynamic import Linear as QuantizedLinear
+
+    total = 0
+    for m in model.modules():
+        if isinstance(m, QuantizedLinear):
+            weight, bias = m._weight_bias()
+            total += weight.numel() * weight.element_size()
+            total += bias.numel() * bias.element_size() if bias is not None else 0
+        else:
+            for t in [*m.parameters(recurse=False), *m.buffers(recurse=False)]:
+                total += t.numel() * t.element_size()
+    return total / 1e6
+
+
 class HfW2vBert:
     """w2v-BERT 2.0 Kinyarwanda CTC in PyTorch (fp32), the reference we also fine-tune from."""
 
@@ -131,10 +164,18 @@ class HfW2vBert:
         import config
 
         self.torch = torch
-        self.device = device or config.get_device()
+        quantize = "quantize" in paths and paths["quantize"]
+        self.device = "cpu" if quantize else (device or config.get_device())  # int8 kernels are CPU only
         torch.set_num_threads(num_threads)
         self.processor = AutoProcessor.from_pretrained(paths["repo"])
-        self.model = AutoModelForCTC.from_pretrained(paths["repo"]).to(self.device).eval()
+        model = AutoModelForCTC.from_pretrained(paths["repo"]).eval()
+        if quantize:
+            model = quantize_linear_int8(model)
+        self.model = model.to(self.device)
+
+    def size_mb(self):
+        """Weight size in MB. Peak memory cannot show the int8 saving, because the fp32 model is loaded first."""
+        return weights_size_mb(self.model)
 
     def transcribe(self, arrays):
         texts = []
@@ -202,4 +243,6 @@ def download(name):
 def load_model(name, num_threads=4, device=None):
     spec = MODELS[name]
     paths = {"repo": spec["repo"], **download(name)}
+    if "quantize" in spec:
+        paths["quantize"] = spec["quantize"]
     return FAMILIES[spec["family"]](paths, num_threads, device)
