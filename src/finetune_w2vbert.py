@@ -1,0 +1,168 @@
+# Fine-tune the Kinyarwanda w2v-BERT 2.0 CTC model on the CDLI stuttering data (train split only).
+# Checkpoints are chosen on the validation split. The test split is only used at the end (--eval_test).
+# Never trains on `extra`, and the script stops if a speaker is in train and in any other split.
+# Targets are verbatim (stutter repetitions kept). Resumes from the last checkpoint if the run folder has one.
+# Usage: pixi run python src/finetune_w2vbert.py --run_name w2vbert-ky-ft [--epochs 5] [--eval_test]
+#        Quick checks: --smoke --cpu --max_steps 4 --eval_steps 2 --batch 2 --accum 1 --workers 0
+import argparse
+import json
+
+import jiwer
+import numpy as np
+import pandas as pd
+import torch
+
+import config
+import scoring
+import train_data
+
+BASE_MODEL = "badrex/w2v-bert-2.0-kinyarwanda-asr"
+
+
+def decode_ids(logits, tokenizer):
+    """Greedy CTC decode of a batch of logits. Positions the trainer padded with -100 count as blank."""
+    ids = np.argmax(logits, axis=-1)
+    ids[(logits == -100).all(axis=-1)] = tokenizer.pad_token_id
+    return tokenizer.batch_decode(ids)
+
+
+def word_char_error(predictions, references):
+    """WER and CER (fractions) after the Whisper normaliser. Clips with an empty reference are skipped."""
+    pairs = [(scoring.normalise(r), scoring.normalise(p)) for r, p in zip(references, predictions)]
+    pairs = [(r, p) for r, p in pairs if r]
+    refs, preds = [r for r, _ in pairs], [p for _, p in pairs]
+    return {"wer": jiwer.wer(refs, preds), "cer": jiwer.cer(refs, preds)}
+
+
+def make_compute_metrics(tokenizer):
+    def compute(pred):
+        labels = np.array(pred.label_ids)
+        labels[labels == -100] = tokenizer.pad_token_id
+        return word_char_error(decode_ids(pred.predictions, tokenizer),
+                               tokenizer.batch_decode(labels, group_tokens=False))
+    return compute
+
+
+def parse_args(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run_name", default="w2vbert-ky-ft")
+    ap.add_argument("--epochs", type=float, default=5)
+    ap.add_argument("--max_steps", type=int, default=-1, help="overrides epochs (use for the pilot)")
+    ap.add_argument("--lr", type=float, default=2e-5)
+    ap.add_argument("--batch", type=int, default=4, help="clips per step on the device")
+    ap.add_argument("--accum", type=int, default=4, help="gradient accumulation (effective batch = batch x accum)")
+    ap.add_argument("--warmup", type=float, default=0.1, help="share of steps used for warm-up")
+    ap.add_argument("--eval_steps", type=int, default=500, help="evaluate and save a checkpoint this often")
+    ap.add_argument("--patience", type=int, default=4, help="stop after this many evaluations with no gain")
+    ap.add_argument("--mask_time_prob", type=float, default=0.05, help="SpecAugment time masking")
+    ap.add_argument("--workers", type=int, default=2, help="data loader workers (audio decoding)")
+    ap.add_argument("--max_train_clips", type=int, default=None)
+    ap.add_argument("--max_eval_clips", type=int, default=None)
+    ap.add_argument("--max_test_clips", type=int, default=None)
+    ap.add_argument("--smoke", action="store_true", help="read one shard per split (small download)")
+    ap.add_argument("--cpu", action="store_true", help="train on the CPU")
+    ap.add_argument("--eval_test", action="store_true", help="score the best model on the test split at the end")
+    return ap.parse_args(argv)
+
+
+def build_training_args(a, output_dir, fp16):
+    from transformers import TrainingArguments
+
+    return TrainingArguments(
+        output_dir=str(output_dir), per_device_train_batch_size=a.batch, per_device_eval_batch_size=a.batch,
+        gradient_accumulation_steps=a.accum, learning_rate=a.lr, num_train_epochs=a.epochs, max_steps=a.max_steps,
+        warmup_steps=a.warmup, lr_scheduler_type="linear", weight_decay=0.0, fp16=fp16,
+        gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
+        eval_strategy="steps", eval_steps=a.eval_steps, save_strategy="steps", save_steps=a.eval_steps,
+        save_total_limit=3, load_best_model_at_end=True, metric_for_best_model="wer", greater_is_better=False,
+        logging_steps=25, report_to="none", remove_unused_columns=False, dataloader_num_workers=a.workers,
+        eval_accumulation_steps=8, use_cpu=a.cpu, seed=42, label_names=["labels"])
+
+
+def peak_memory_callback():
+    from transformers import TrainerCallback
+
+    class PeakMemory(TrainerCallback):
+        def on_log(self, args, state, control, logs=None, **kwargs):
+            if logs is not None and torch.cuda.is_available():
+                logs["peak_gpu_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
+
+    return PeakMemory()
+
+
+def evaluate_test(trainer, processor, a, run_name):
+    """Score the final model on the test split with the same scoring as the zero-shot runs."""
+    import data
+    import zero_shot
+
+    ds = train_data.load_split("test", smoke=a.smoke, max_clips=a.max_test_clips)
+    out = trainer.predict(train_data.SpeechDataset(ds, processor.tokenizer))
+    preds = decode_ids(out.predictions, processor.tokenizer)
+    df = pd.DataFrame({"audio_id": ds["audio_id"], "speaker_id": [s.strip() for s in ds["speaker_id"]],
+                       "prompt_type": ds["prompt_type"], "audio_length": ds["audio_length"],
+                       "reference": ds["transcription"], "prediction": preds, "prediction_raw": preds,
+                       "loop_fixed": False, "seconds": out.metrics["test_runtime"] / len(ds)})
+    out_dir = config.RESULTS_DIR / ("finetune_smoke" if a.smoke else "finetune")  # smoke output stays apart
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df.to_csv(out_dir / f"{run_name}_test.csv", index=False)
+
+    scored = scoring.prepare(df).merge(data.load_speaker_metadata("ky"), on="speaker_id", how="left")
+    kinds = scoring.by_prompt_type(scored)
+    summary = zero_shot.make_summary(run_name, scored, kinds, "cuda" if torch.cuda.is_available() else "cpu", None)
+    print("\nTest split, best checkpoint:\n" + "\n".join(f"  {k}: {v}" for k, v in summary.items()))
+    print("\nBy prompt type:\n" + kinds.to_string())
+    print("\nUtterance WER by severity, speaker-averaged:\n" + scoring.by_severity(scored).to_string())
+    if not a.smoke:  # a smoke run must not add a row to the real summary table
+        zero_shot.update_summary(zero_shot.SUMMARY_CSV, summary)
+        print(f"\nSummary: {zero_shot.SUMMARY_CSV}")
+    print(f"Clips: {out_dir / f'{run_name}_test.csv'}")
+
+
+def main(a):
+    from transformers import (AutoModelForCTC, AutoProcessor, EarlyStoppingCallback, Trainer, set_seed)
+    from transformers.trainer_utils import get_last_checkpoint
+
+    config.hf_login()
+    set_seed(42)
+    output_dir = config.RUNS_DIR / a.run_name
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    speakers = train_data.split_speakers()  # speaker rule: no overlap, and `extra` is never loaded
+    train_data.check_no_overlap(speakers["train"], {k: v for k, v in speakers.items() if k != "train"})
+    print(f"Speaker check passed: {len(speakers['train'])} train speakers, none in dev, test or extra")
+
+    processor = AutoProcessor.from_pretrained(BASE_MODEL)
+    train_ds = train_data.load_split("train", smoke=a.smoke, max_clips=a.max_train_clips)
+    eval_ds = train_data.load_split("validation", smoke=a.smoke, max_clips=a.max_eval_clips)
+    hours = sum(train_ds["audio_length"]) / 3600
+    print(f"Train: {len(train_ds)} clips, {hours:.1f} h | Validation: {len(eval_ds)} clips | Run folder: {output_dir}")
+
+    model = AutoModelForCTC.from_pretrained(
+        BASE_MODEL, ctc_loss_reduction="mean", ctc_zero_infinity=True, mask_time_prob=a.mask_time_prob,
+        mask_time_length=10, layerdrop=0.0, hidden_dropout=0.0, attention_dropout=0.0, feat_proj_dropout=0.0)
+    fp16 = torch.cuda.is_available() and not a.cpu
+    targs = build_training_args(a, output_dir, fp16)
+    trainer = Trainer(
+        model=model, args=targs, train_dataset=train_data.SpeechDataset(train_ds, processor.tokenizer),
+        eval_dataset=train_data.SpeechDataset(eval_ds, processor.tokenizer),
+        data_collator=train_data.CtcCollator(processor.feature_extractor),
+        compute_metrics=make_compute_metrics(processor.tokenizer), processing_class=processor,
+        callbacks=[EarlyStoppingCallback(early_stopping_patience=a.patience), peak_memory_callback()])
+
+    last = get_last_checkpoint(str(output_dir))
+    print(f"Resuming from {last}" if last else "Starting a new run")
+    trainer.train(resume_from_checkpoint=last)
+
+    best = output_dir / "best"
+    trainer.save_model(str(best))  # the best checkpoint by validation WER (load_best_model_at_end)
+    processor.save_pretrained(str(best))
+    final = trainer.evaluate()
+    (output_dir / "summary.json").write_text(json.dumps({"args": vars(a), "validation": final,
+                                                         "log": trainer.state.log_history}, indent=1))
+    print(f"\nBest model saved to {best}\nValidation: {final}")
+    if a.eval_test:
+        evaluate_test(trainer, processor, a, a.run_name)
+
+
+if __name__ == "__main__":
+    main(parse_args())

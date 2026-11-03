@@ -32,7 +32,17 @@ def _results_dir():
     return ROOT / "results"
 
 
+def _runs_dir():
+    """Where training runs (checkpoints) go. Colab: Drive, so a disconnect cannot lose them."""
+    if PLATFORM == "kaggle":
+        return Path("/kaggle/working/runs")
+    if PLATFORM == "colab" and Path("/content/drive/MyDrive").exists():
+        return Path("/content/drive/MyDrive/cdli_runs")
+    return ROOT / "runs"
+
+
 DATA_DIR = ROOT / "data"
+RUNS_DIR = _runs_dir()  # created when a run starts
 RESULTS_DIR = _results_dir()
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 

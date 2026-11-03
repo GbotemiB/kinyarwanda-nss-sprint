@@ -1,0 +1,141 @@
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+import finetune_w2vbert as ft
+import train_data as td
+
+
+# --- label cleaning
+def test_clean_label_lowercases_and_keeps_stutter_repetitions():
+    assert td.clean_label("Mu mu mu MWAKA") == "mu mu mu mwaka"
+
+
+def test_clean_label_turns_punctuation_into_spaces_and_keeps_apostrophes():
+    assert td.clean_label("Ya,ba. Ibyo by'abahanzi?") == "ya ba ibyo by'abahanzi"
+
+
+def test_clean_label_maps_curly_apostrophes_and_drops_accents_and_digits():
+    assert td.clean_label("by’abahanzi café 2024") == "by'abahanzi cafe"
+
+
+def test_clean_label_only_returns_characters_the_model_can_output():
+    out = td.clean_label("Aha! (12) é à = ok")
+    assert set(out) <= td.VOCAB_CHARS
+
+
+def test_clean_label_empty_for_text_with_no_usable_characters():
+    assert td.clean_label("... 123 ?!") == ""
+
+
+# --- speaker rule
+def test_check_no_overlap_passes_for_disjoint_speakers():
+    td.check_no_overlap({"RW001", "RW002"}, {"test": {"RW010"}, "dev": {"RW011"}})
+
+
+def test_check_no_overlap_fails_and_names_the_speaker():
+    with pytest.raises(AssertionError, match="RW002"):
+        td.check_no_overlap({"RW001", "RW002"}, {"test": {"RW002"}})
+
+
+# --- batching
+def test_pad_labels_pads_with_minus_100():
+    out = td.pad_labels([[1, 2, 3], [4]])
+    assert out.tolist() == [[1, 2, 3], [4, -100, -100]]
+    assert out.dtype == torch.long
+
+
+def test_collator_pads_audio_and_labels():
+    from transformers import SeamlessM4TFeatureExtractor
+
+    batch = td.CtcCollator(SeamlessM4TFeatureExtractor())([
+        {"audio": np.random.randn(16000).astype(np.float32), "labels": [1, 2, 3]},
+        {"audio": np.random.randn(32000).astype(np.float32), "labels": [4, 5]}])
+    assert batch["input_features"].shape[0] == 2 and batch["input_features"].shape[2] == 160
+    assert batch["attention_mask"].shape == batch["input_features"].shape[:2]
+    assert batch["attention_mask"][0].sum() < batch["attention_mask"][1].sum()  # the short clip has padding
+    assert batch["labels"].tolist() == [[1, 2, 3], [4, 5, -100]]
+
+
+# --- metrics
+class FakeTokenizer:
+    pad_token_id = 0
+    chars = {1: "a", 2: "b", 3: " "}
+
+    def batch_decode(self, ids, group_tokens=True):
+        out = []
+        for row in ids:
+            text, prev = "", None
+            for i in row:
+                i = int(i)
+                if i == 0 or (group_tokens and i == prev):
+                    prev = i
+                    continue
+                text += self.chars[i]
+                prev = i
+            out.append(text)
+        return out
+
+
+def test_decode_ids_collapses_repeats_and_drops_blanks():
+    logits = np.zeros((1, 6, 4))
+    for t, i in enumerate([1, 1, 0, 1, 2, 2]):  # a a blank a b b -> "aab"
+        logits[0, t, i] = 5.0
+    assert ft.decode_ids(logits, FakeTokenizer()) == ["aab"]
+
+
+def test_decode_ids_treats_minus_100_padding_as_blank():
+    logits = np.full((1, 3, 4), -100.0)
+    logits[0, 0, 1] = 5.0
+    assert ft.decode_ids(logits, FakeTokenizer()) == ["a"]
+
+
+def test_word_char_error_perfect_and_wrong():
+    assert ft.word_char_error(["mu muhanda"], ["mu muhanda"]) == {"wer": 0.0, "cer": 0.0}
+    assert ft.word_char_error(["xx"], ["mu muhanda"])["wer"] == 1.0
+
+
+def test_word_char_error_skips_empty_references():
+    assert ft.word_char_error(["xx", "ab"], ["", "ab"])["wer"] == 0.0
+
+
+def test_compute_metrics_uses_ignore_index_padding_in_labels():
+    class P:
+        predictions = np.zeros((1, 3, 4))
+        label_ids = np.array([[1, 2, -100]])
+
+    P.predictions[0, 0, 1] = P.predictions[0, 1, 2] = P.predictions[0, 2, 0] = 5.0
+    out = ft.make_compute_metrics(FakeTokenizer())(P)
+    assert out["wer"] == 0.0 and out["cer"] == 0.0
+
+
+# --- training setup
+def test_build_training_args_selects_best_by_validation_wer(tmp_path):
+    a = ft.parse_args(["--cpu", "--eval_steps", "10"])
+    t = ft.build_training_args(a, tmp_path, fp16=False)
+    assert t.metric_for_best_model == "wer" and t.greater_is_better is False
+    assert t.load_best_model_at_end and t.save_steps == t.eval_steps == 10
+    assert t.gradient_accumulation_steps * t.per_device_train_batch_size == 16
+
+
+def test_default_arguments_match_the_plan():
+    a = ft.parse_args([])
+    assert a.run_name == "w2vbert-ky-ft" and a.lr == 2e-5 and a.epochs == 5 and a.eval_test is False
+
+
+def test_tokenizer_round_trip_with_the_real_model_if_it_is_cached():
+    from transformers import AutoProcessor
+
+    try:
+        tok = AutoProcessor.from_pretrained(ft.BASE_MODEL, local_files_only=True).tokenizer
+    except Exception:
+        pytest.skip("model not in the local cache")
+    text = td.clean_label("Twishyura imisoro buri buri kwezi, by'abahanzi.")
+    ids = tok(text).input_ids
+    assert tok.pad_token_id not in ids
+    assert tok.decode(ids, group_tokens=False) == text
