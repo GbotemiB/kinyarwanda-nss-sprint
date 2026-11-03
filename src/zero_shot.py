@@ -47,6 +47,14 @@ def update_summary(path, row):
     new.to_csv(path, index=False)
 
 
+def make_summary(name, df, kinds, device, peak):
+    """One summary row for a scored frame. `kinds` is scoring.by_prompt_type(df)."""
+    return {"model": name, "clips": len(df), "speakers": df["speaker_id"].nunique(), **scoring.score(df),
+            "text_prompt_WER": kinds["WER"]["text prompt"] if "text prompt" in kinds.index else None,
+            "picture_prompt_WER": kinds["WER"]["picture prompt"] if "picture prompt" in kinds.index else None,
+            "device": device, "peak_memory_gb": peak}
+
+
 def peak_memory(device):
     if device == "cuda":
         import torch
@@ -88,9 +96,11 @@ def run(name, n, threads, device):
     df = scoring.prepare(read_done(out))
     df = df[df["audio_id"].isin({r["audio_id"] for r in selected})]  # score only the selected clips
     df = df.merge(data.load_speaker_metadata(LANGUAGE), on="speaker_id", how="left")
-    summary = {"model": name, "clips": len(df), "speakers": df["speaker_id"].nunique(),
-               **scoring.score(df), "device": used_device, "peak_memory_gb": peak}
+    kinds = scoring.by_prompt_type(df)
+    summary = make_summary(name, df, kinds, used_device, peak)
     print("\n" + "\n".join(f"  {k}: {v}" for k, v in summary.items()))
+    print("\nWER and CER by prompt type (text = read sentences, picture = free descriptions):")
+    print(kinds.to_string())
     print("\nUtterance WER by severity, speaker-averaged (few speakers per group, do not over-read):")
     print(scoring.by_severity(df).to_string())
     update_summary(SUMMARY_CSV, summary)

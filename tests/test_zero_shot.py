@@ -63,21 +63,49 @@ def test_by_severity_averages_per_speaker_first():
     assert scoring.by_severity(df)["Mild"] == 50.0
 
 
+def test_by_prompt_type_scores_each_type_separately():
+    frame = _frame(["mu muhanda", "ni byiza", "a b c d"], ["mu muhanda", "ni byiza", "x y z w"])
+    frame["prompt_type"] = ["text prompt", "text prompt", "picture prompt"]
+    out = scoring.by_prompt_type(scoring.prepare(frame))
+    assert out.loc["text prompt", "WER"] == 0 and out.loc["text prompt", "utts"] == 2
+    assert out.loc["picture prompt", "WER"] == 100.0 and out.loc["picture prompt", "utts"] == 1
+
+
 # --- data selection
+def _groups():
+    # 3 speakers; each has 20 picture-prompt rows and 10 text-prompt rows (a 2:1 mix, like the real test set)
+    return [f"{spk}|{kind}" for spk in ["a", "b", "c"] for kind in ["picture"] * 20 + ["text"] * 10]
+
+
 def test_choose_rows_all_when_n_is_none():
     assert data.choose_rows(["a", "b", "a"], None) == [0, 1, 2]
 
 
-def test_choose_rows_spreads_over_speakers():
-    speakers = ["a"] * 10 + ["b"] * 10 + ["c"] * 10
-    chosen = data.choose_rows(speakers, 6)
-    assert len(chosen) == 6
-    assert {speakers[i] for i in chosen} == {"a", "b", "c"}
+def test_choose_rows_returns_n_distinct_sorted_rows():
+    chosen = data.choose_rows(_groups(), 30)
+    assert len(chosen) == len(set(chosen)) == 30
+    assert chosen == sorted(chosen)
 
 
-def test_choose_rows_is_deterministic():
-    speakers = ["a", "b", "c"] * 5
-    assert data.choose_rows(speakers, 7) == data.choose_rows(speakers, 7)
+def test_choose_rows_covers_every_group_with_its_floor_or_ceiling_share():
+    import math
+
+    groups = _groups()
+    chosen = [groups[i] for i in data.choose_rows(groups, 30)]
+    for g in set(groups):
+        share = 30 * groups.count(g) / len(groups)  # 6.67 for picture, 3.33 for text
+        assert math.floor(share) <= chosen.count(g) <= math.ceil(share), g
+    assert sum(g.endswith("picture") for g in chosen) in {20, 21}  # the 2:1 mix is kept
+
+
+def test_choose_rows_is_repeatable_and_the_seed_changes_the_choice():
+    groups = _groups()
+    assert data.choose_rows(groups, 30) == data.choose_rows(groups, 30)
+    assert data.choose_rows(groups, 30, seed=1) != data.choose_rows(groups, 30, seed=0)
+
+
+def test_choose_rows_with_n_larger_than_rows_returns_all():
+    assert data.choose_rows(["a|x", "b|x"], 10) == [0, 1]
 
 
 # --- resume and summary

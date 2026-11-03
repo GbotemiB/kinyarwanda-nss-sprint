@@ -43,3 +43,13 @@ def by_severity(df):
     """Per-utterance WER by severity, averaged per speaker first (CDLI style). Needs a severity column."""
     per_speaker = df.groupby(["severity", "speaker_id"])["utt_wer"].mean()
     return (per_speaker.groupby(level=0).mean() * 100).round(1)
+
+
+def by_prompt_type(df):
+    """Pooled WER and CER per prompt type (text prompts are read sentences, picture prompts are free descriptions)."""
+    rows = {}
+    for kind, g in df.groupby("prompt_type"):
+        refs = list(g["ref_n"])
+        rows[kind] = {"utts": len(g), "WER": round(jiwer.wer(refs, list(g["pred_n"])) * 100, 1),
+                      "CER": round(jiwer.cer(refs, list(g["pred_n"])) * 100, 1)}
+    return pd.DataFrame(rows).T

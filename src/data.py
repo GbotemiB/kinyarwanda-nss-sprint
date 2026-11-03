@@ -1,12 +1,12 @@
 # Read clips from the test split without downloading whole parquet files.
 # Selection is deterministic, so a resumed run works on the same clips.
-import math
+import random
 
 import numpy as np
 import pandas as pd
 
 import config
-from make_sample import decode_audio, pick_rows
+from make_sample import decode_audio
 
 SHARDS = ["data/test-00000-of-00002.parquet", "data/test-00001-of-00002.parquet"]
 
@@ -20,12 +20,26 @@ def load_speaker_metadata(language):
     return df.rename(columns={"severity_speech_impairment": "severity"})[["speaker_id", "severity"]]
 
 
-def choose_rows(speaker_ids, n):
-    """Pick n rows spread over the speakers (n=None means all rows). Returns sorted indices."""
-    if n is None or n >= len(speaker_ids):
-        return list(range(len(speaker_ids)))
-    per_speaker = math.ceil(n / len(set(speaker_ids)))
-    return pick_rows(speaker_ids, n, per_speaker)
+def choose_rows(groups, n, seed=0):
+    """Pick n rows spread over the groups, in proportion to each group's size (n=None means all rows).
+    `groups` has one label per row, e.g. "RW002|picture prompt", so every speaker and prompt type is
+    represented and the mix matches the full set. The seed makes the choice repeatable. Returns sorted indices."""
+    if n is None or n >= len(groups):
+        return list(range(len(groups)))
+    members = {}
+    for i, g in enumerate(groups):
+        members.setdefault(g, []).append(i)
+    # Largest-remainder allocation: whole shares first, then the biggest fractions get the rest.
+    shares = {g: n * len(rows) / len(groups) for g, rows in members.items()}
+    quota = {g: int(share) for g, share in shares.items()}
+    spare = n - sum(quota.values())
+    for g in sorted(shares, key=lambda g: (-(shares[g] - quota[g]), g))[:spare]:
+        quota[g] += 1
+    rng = random.Random(seed)
+    picked = []
+    for g in sorted(members):
+        picked += rng.sample(members[g], quota[g])
+    return sorted(picked)
 
 
 def _open(language, shard):
@@ -47,7 +61,7 @@ def select_clips(language, n):
             m["speaker_id"] = m["speaker_id"].strip()
             m["_shard"], m["_row"] = si, i
             rows.append(m)
-    return [rows[i] for i in choose_rows([r["speaker_id"] for r in rows], n)]
+    return [rows[i] for i in choose_rows([f"{r['speaker_id']}|{r['prompt_type']}" for r in rows], n)]
 
 
 def iter_audio(language, selected):
