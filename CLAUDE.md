@@ -74,7 +74,8 @@ Files: `data/{train,validation,test,extra}-*.parquet`, `metadata.csv` (14 column
 
 - No speaker overlap between train and test/dev.
 - `extra`: use **only for personalisation** (adapt on a test speaker's extra, evaluate on their test).
-- 300 unique prompts; **every test/dev/extra prompt also appears in train** → test = new speakers, known sentences. Fits phrase mode; do not claim open-vocabulary results.
+- 300 unique prompts: 200 **text prompts** (fixed sentences that speakers read; about 12 distinct stutter-variant transcripts per prompt in train) and 100 **picture prompts** (free descriptions; in train about 40 recordings with 40 different transcripts per prompt). Every test/dev/extra `prompt_id` also appears in train, but for picture prompts that only means the same picture, not the same words (found 2 Nov 2026).
+- **Phrase mode fits text prompts only** (340 of 1,169 test clips). Picture clips (71% of test, about 23 s long on average) are open-vocabulary speech for free mode. Do not claim phrase-mode results on picture prompts, and do not claim open-vocabulary results from text prompts.
 - 3,568 clips (24%) stop at about 25 s (app limit); almost all picture prompts. Speech may be cut off. None over 30 s.
 - **Transcripts are verbatim** with stutter repetitions ("mu mu mu mu mwaka"). Blocks and prolongations are not visible in text.
 - **Speaking rate tracks severity** (median words/second, clips under cap): Typical 0.91, Mild 0.71, Moderate 0.50, Severe 0.45. Trim silence first.
@@ -248,3 +249,7 @@ kinyarwanda-nss-sprint/
   - `whisper-tiny`: environment check only (poor on Kinyarwanda).
 - Large Whisper models (`whisper-ky-leophill`, `whisper-ky-cdli`): to be run on Colab.
 - These are 3-clip smoke tests, not WER results.
+- Zero-shot comparison: `src/zero_shot.py <model> --n 50` (sample of the test split stratified by speaker and prompt type with a fixed seed, resumable, writes `results/zero_shot/<model>.csv` and `results/zero_shot_summary.csv`). Scoring is in `src/scoring.py`, clip reading in `src/data.py`. `src/config.py` detects Colab, Kaggle or local and picks the results folder and secret source. Notebook: `notebooks/colab_kaggle_zero_shot.ipynb`.
+- **Sampling note (2 Nov 2026):** the first version of `--n 50` took the first rows per speaker, which are all text prompts. The 50-clip numbers from that version (`omni-300m-int8` 78.8% WER, `w2vbert-ky` 52.0%, `w2vbert-ky-qint8` 52.0%) are text prompts only and are not comparable to full-set numbers. The sampling is now stratified by speaker and prompt type. Those three 50-clip runs still need to be redone with the new sample.
+- Full test set, `w2vbert-ky` (PyTorch fp32, Mac GPU, zero-shot): WER 49.7%, CER 15.2%, per-utterance WER 53.8%, 0 loops, 1,169 clips.
+- Phrase matching (`src/phrase_match.py`, text prompts only, bank from train): `w2vbert-ky` top-1 95.3% and top-5 97.4% on 340 test clips; WER against the fluent reference 53.0% before and 31.6% after snapping to the phrase.

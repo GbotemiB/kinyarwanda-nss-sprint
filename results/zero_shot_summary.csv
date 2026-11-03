@@ -1,0 +1,5 @@
+model,clips,speakers,utts,WER,CER,utt_WER,raw_WER,raw_CER,loops,median_s_per_clip,device,peak_memory_gb,text_prompt_WER,picture_prompt_WER
+w2vbert-ky,1169,9,1169,49.7,15.2,53.8,49.7,15.2,0,0.95,mps,1.19,,
+w2vbert-ky,50,9,50,47.4,16.0,53.2,47.4,16.0,0,0.95,,,63.3,44.7
+omni-300m-int8,50,9,50,79.6,26.4,81.4,79.6,26.4,0,2.25,cpu,2.11,80.0,79.6
+w2vbert-ky-qint8,50,9,50,46.1,16.2,52.3,46.1,16.2,0,9.32,cpu,5.23,60.0,43.7

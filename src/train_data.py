@@ -1,0 +1,93 @@
+# Data for fine-tuning: label cleaning, loading a split, a dataset that decodes audio when it is needed,
+# and the batch collator for CTC training.
+import re
+import unicodedata
+from dataclasses import dataclass
+
+import torch
+
+import config
+from make_sample import decode_audio
+
+SR = 16000
+VOCAB_CHARS = set("abcdefghijklmnopqrstuvwxyz' ")  # the characters the model can output
+SPLIT_FILES = {"train": "data/train-*.parquet", "validation": "data/validation-*.parquet",
+               "test": "data/test-*.parquet"}
+SMOKE_FILES = {"train": "data/train-00000-of-00012.parquet", "validation": "data/validation-*.parquet",
+               "test": "data/test-00000-of-00002.parquet"}
+
+
+def clean_label(text):
+    """Training target: lower case, only the model's characters. Punctuation becomes a space, accents are
+    dropped (é -> e), digits are removed. Stutter repetitions are kept (verbatim targets)."""
+    text = str(text).lower().replace("’", "'").replace("‘", "'")
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    text = "".join(ch if ch in VOCAB_CHARS else " " for ch in text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def check_no_overlap(train_speakers, others):
+    """Fail if any speaker is in train and in another split. `others` maps a split name to its speakers."""
+    for name, speakers in others.items():
+        shared = set(train_speakers) & set(speakers)
+        assert not shared, f"speaker overlap between train and {name}: {sorted(shared)}"
+
+
+def split_speakers():
+    """{split name: set of speaker IDs} from metadata.csv (stripped). Splits: train, dev, test, extra."""
+    import pandas as pd
+    from huggingface_hub import hf_hub_download
+
+    m = pd.read_csv(hf_hub_download(config.KY_REPO, "metadata.csv", repo_type="dataset"))
+    m["speaker_id"] = m["speaker_id"].str.strip()
+    return {split: set(g["speaker_id"]) for split, g in m.groupby("split")}
+
+
+def load_split(split, smoke=False, max_clips=None):
+    """A Hugging Face dataset of one split. Audio is kept as bytes (decoded later by soundfile, which avoids
+    the torchcodec and ffmpeg setup). Clips with an empty target are dropped. smoke=True reads one shard only."""
+    from datasets import Audio, load_dataset
+
+    files = (SMOKE_FILES if smoke else SPLIT_FILES)[split]
+    ds = load_dataset(config.KY_REPO, data_files={split: files}, split=split, verification_mode="no_checks")
+    ds = ds.cast_column("audio", Audio(decode=False))
+    ds = ds.filter(lambda t: clean_label(t) != "", input_columns="transcription")
+    if max_clips:
+        ds = ds.select(range(min(max_clips, len(ds))))
+    return ds
+
+
+class SpeechDataset(torch.utils.data.Dataset):
+    """Wraps a Hugging Face dataset. Each item is the decoded 16 kHz audio and the label ids."""
+
+    def __init__(self, ds, tokenizer):
+        self.ds, self.tokenizer = ds, tokenizer
+
+    def __len__(self):
+        return len(self.ds)
+
+    def __getitem__(self, i):
+        row = self.ds[i]
+        return {"audio": decode_audio(row["audio"]["bytes"]),
+                "labels": self.tokenizer(clean_label(row["transcription"])).input_ids}
+
+
+def pad_labels(label_lists, pad_value=-100):
+    """Pad label id lists to one tensor. The padding is -100, which the CTC loss ignores."""
+    longest = max(len(x) for x in label_lists)
+    out = torch.full((len(label_lists), longest), pad_value, dtype=torch.long)
+    for i, ids in enumerate(label_lists):
+        out[i, :len(ids)] = torch.tensor(ids, dtype=torch.long)
+    return out
+
+
+@dataclass
+class CtcCollator:
+    feature_extractor: object
+
+    def __call__(self, items):
+        feats = self.feature_extractor([x["audio"] for x in items], sampling_rate=SR, padding=True,
+                                       return_tensors="pt")
+        return {"input_features": feats["input_features"], "attention_mask": feats["attention_mask"],
+                "labels": pad_labels([x["labels"] for x in items])}

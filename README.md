@@ -33,7 +33,13 @@ Set `PYTORCH_ENABLE_MPS_FALLBACK=1`. Use for development, small-sample tests and
 ### Windows (NVIDIA GPU)
 Use WSL2 with Ubuntu. Clone the repo inside Ubuntu (`~/`), not under `/mnt/c`. Install the NVIDIA driver on Windows only.
 
-### Google Colab
+### Zero-shot evaluation
+`pixi run python src/zero_shot.py <model> --n 50` scores a model on 50 test clips spread over the speakers (`--all` for the full split). It is resumable: finished clips are kept in `results/zero_shot/<model>.csv`. Models: `omni-300m-int8`, `w2vbert-ky`, `whisper-ky-cdli`, `whisper-ky-leophill`.
+
+### Google Colab and Kaggle
+Use `notebooks/colab_kaggle_zero_shot.ipynb` (works on both). On Kaggle turn Internet on and add the secrets `HF_TOKEN` and `GITHUB_TOKEN`.
+
+### Google Colab (details)
 Clone the repo, install requirements, and save results and the Hugging Face cache to Google Drive. Copy the results CSV back to `results/`.
 
 ## Rules

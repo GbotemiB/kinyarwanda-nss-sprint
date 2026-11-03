@@ -9,9 +9,42 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
+
+
+def detect_platform():
+    """Return 'colab', 'kaggle' or 'local'."""
+    if "KAGGLE_KERNEL_RUN_TYPE" in os.environ:
+        return "kaggle"
+    if "COLAB_RELEASE_TAG" in os.environ or "COLAB_GPU" in os.environ:
+        return "colab"
+    return "local"
+
+
+PLATFORM = detect_platform()
+
+
+def _results_dir():
+    """Where results go. Kaggle: the notebook output folder. Colab: Drive if mounted (survives disconnects)."""
+    if PLATFORM == "kaggle":
+        return Path("/kaggle/working/results")
+    if PLATFORM == "colab" and Path("/content/drive/MyDrive").exists():
+        return Path("/content/drive/MyDrive/cdli_results")
+    return ROOT / "results"
+
+
+def _runs_dir():
+    """Where training runs (checkpoints) go. Colab: Drive, so a disconnect cannot lose them."""
+    if PLATFORM == "kaggle":
+        return Path("/kaggle/working/runs")
+    if PLATFORM == "colab" and Path("/content/drive/MyDrive").exists():
+        return Path("/content/drive/MyDrive/cdli_runs")
+    return ROOT / "runs"
+
+
 DATA_DIR = ROOT / "data"
-RESULTS_DIR = ROOT / "results"
-RESULTS_DIR.mkdir(exist_ok=True)
+RUNS_DIR = _runs_dir()  # created when a run starts
+RESULTS_DIR = _results_dir()
+RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 KY_REPO = "cdli/rwandan_kinyarwanda_nonstandard_speech_v1.0"
 EN_REPO = "cdli/rwandan_english_nonstandard_speech_v1.0"
@@ -32,11 +65,30 @@ def get_device():
     return "cpu"
 
 
+def get_secret(name):
+    """Look for a secret in the environment (.env), then Colab Secrets, then Kaggle Secrets. None if not found."""
+    if name in os.environ and os.environ[name]:
+        return os.environ[name]
+    try:
+        if PLATFORM == "colab":
+            from google.colab import userdata
+
+            return userdata.get(name)
+        if PLATFORM == "kaggle":
+            from kaggle_secrets import UserSecretsClient
+
+            return UserSecretsClient().get_secret(name)
+    except Exception:  # secret not set, or notebook access not enabled
+        return None
+    return None
+
+
 def hf_login():
-    """Log in with HF_TOKEN from .env or the environment. Falls back to a prompt."""
+    """Log in with HF_TOKEN from .env, Colab Secrets or Kaggle Secrets. Falls back to a prompt."""
     from huggingface_hub import login
 
-    if "HF_TOKEN" in os.environ and os.environ["HF_TOKEN"]:
-        login(token=os.environ["HF_TOKEN"])
+    token = get_secret("HF_TOKEN")
+    if token:
+        login(token=token)
     else:
         login()

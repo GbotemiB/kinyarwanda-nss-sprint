@@ -109,3 +109,38 @@ def test_append_result_writes_header_once(tmp_path):
     lines = path.read_text().strip().splitlines()
     assert len(lines) == 3
     assert lines[0].split(",") == smoke_models.CSV_COLUMNS
+
+
+def test_quantized_entry_is_flagged_and_shares_the_fp32_repo():
+    assert models.MODELS["w2vbert-ky-qint8"]["quantize"] is True
+    assert models.MODELS["w2vbert-ky-qint8"]["repo"] == models.MODELS["w2vbert-ky"]["repo"]
+    assert "quantize" not in models.MODELS["w2vbert-ky"]
+
+
+def test_load_model_passes_quantize_flag(monkeypatch):
+    seen = {}
+
+    class Recorder:
+        def __init__(self, paths, num_threads, device):
+            seen["paths"] = paths
+
+    monkeypatch.setitem(models.FAMILIES, "hf_w2vbert", Recorder)
+    models.load_model("w2vbert-ky-qint8")
+    assert seen["paths"]["quantize"] is True
+
+
+def test_quantize_linear_int8_shrinks_a_small_model_and_keeps_output_shape():
+    import torch
+
+    net = torch.nn.Sequential(torch.nn.Linear(256, 256), torch.nn.ReLU(), torch.nn.Linear(256, 8)).eval()
+    fp32_mb = models.weights_size_mb(net)
+    q = models.quantize_linear_int8(net)
+    assert models.weights_size_mb(q) < fp32_mb * 0.4  # int8 weights are about a quarter of fp32
+    assert q(torch.randn(3, 256)).shape == (3, 8)
+
+
+def test_weights_size_mb_counts_fp32_parameters():
+    import torch
+
+    net = torch.nn.Linear(100, 10)  # 1000 weights + 10 biases, 4 bytes each
+    assert models.weights_size_mb(net) == pytest.approx(4040 / 1e6)

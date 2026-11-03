@@ -1,0 +1,118 @@
+# Zero-shot test of one registry model on the test split, with CDLI-style scoring.
+# Resumable: every clip is written to the CSV as soon as it is done, and clips already in the CSV
+# are skipped on restart. Default is 50 clips spread over the test speakers (use --all for the full set).
+# Usage: pixi run python src/zero_shot.py <model name> [--n 50 | --all] [--threads 4] [--device cuda]
+import argparse
+import time
+
+import pandas as pd
+
+import config
+import data
+import models
+import scoring
+from smoke_models import peak_rss_gb
+
+LANGUAGE = "ky"
+OUT_DIR = config.RESULTS_DIR / "zero_shot"
+SUMMARY_CSV = config.RESULTS_DIR / "zero_shot_summary.csv"
+ROW_COLUMNS = ["audio_id", "speaker_id", "prompt_type", "audio_length", "reference",
+               "prediction", "prediction_raw", "loop_fixed", "seconds"]
+
+
+def read_done(path):
+    """Clip rows already saved in a results CSV (empty frame if there is none yet)."""
+    if path.exists():
+        return pd.read_csv(path, keep_default_na=False)
+    return pd.DataFrame(columns=ROW_COLUMNS)
+
+
+def append_row(path, row):
+    pd.DataFrame([row], columns=ROW_COLUMNS).to_csv(path, mode="a", header=not path.exists(), index=False)
+
+
+def make_row(meta, prediction, raw, fixed, seconds):
+    return {"audio_id": meta["audio_id"], "speaker_id": meta["speaker_id"], "prompt_type": meta["prompt_type"],
+            "audio_length": meta["audio_length"], "reference": meta["transcription"],
+            "prediction": prediction, "prediction_raw": raw, "loop_fixed": fixed, "seconds": round(seconds, 3)}
+
+
+def update_summary(path, row):
+    """Keep one summary row per (model, n clips). A rerun replaces its old row."""
+    new = pd.DataFrame([row])
+    if path.exists():
+        old = pd.read_csv(path)
+        same = (old["model"] == row["model"]) & (old["clips"] == row["clips"])
+        new = pd.concat([old[~same], new], ignore_index=True)
+    new.to_csv(path, index=False)
+
+
+def make_summary(name, df, kinds, device, peak):
+    """One summary row for a scored frame. `kinds` is scoring.by_prompt_type(df)."""
+    return {"model": name, "clips": len(df), "speakers": df["speaker_id"].nunique(), **scoring.score(df),
+            "text_prompt_WER": kinds["WER"]["text prompt"] if "text prompt" in kinds.index else None,
+            "picture_prompt_WER": kinds["WER"]["picture prompt"] if "picture prompt" in kinds.index else None,
+            "device": device, "peak_memory_gb": peak}
+
+
+def peak_memory(device):
+    if device == "cuda":
+        import torch
+
+        return torch.cuda.max_memory_allocated() / 1e9
+    return peak_rss_gb()
+
+
+def run(name, n, threads, device):
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out = OUT_DIR / f"{name}.csv"
+    config.hf_login()
+
+    selected = data.select_clips(LANGUAGE, n)
+    done = set(read_done(out)["audio_id"])
+    todo = [r for r in selected if r["audio_id"] not in done]
+    print(f"{name}: {len(selected)} clips selected, {len(done & {r['audio_id'] for r in selected})} already done, "
+          f"{len(todo)} to run")
+
+    if todo:
+        t0 = time.time()
+        model = models.load_model(name, num_threads=threads, device=device)
+        used_device = getattr(model, "device", "cpu")
+        print(f"loaded in {time.time() - t0:.1f} s on {used_device}")
+        model.transcribe([[0.0] * 16000])  # warm-up, so the first clip's time is fair
+        for k, (meta, audio) in enumerate(data.iter_audio(LANGUAGE, todo), 1):
+            t0 = time.time()
+            pred = model.transcribe([audio])[0]
+            secs = time.time() - t0
+            raw = getattr(model, "last_raw", [pred])[0]
+            fixed = bool(getattr(model, "last_fixed", [False])[0])
+            append_row(out, make_row(meta, pred, raw, fixed, secs))
+            print(f"  {k}/{len(todo)} done", end="\r")
+        print()
+        peak = round(peak_memory(used_device), 2)
+    else:
+        used_device, peak = "n/a", None
+
+    df = scoring.prepare(read_done(out))
+    df = df[df["audio_id"].isin({r["audio_id"] for r in selected})]  # score only the selected clips
+    df = df.merge(data.load_speaker_metadata(LANGUAGE), on="speaker_id", how="left")
+    kinds = scoring.by_prompt_type(df)
+    summary = make_summary(name, df, kinds, used_device, peak)
+    print("\n" + "\n".join(f"  {k}: {v}" for k, v in summary.items()))
+    print("\nWER and CER by prompt type (text = read sentences, picture = free descriptions):")
+    print(kinds.to_string())
+    print("\nUtterance WER by severity, speaker-averaged (few speakers per group, do not over-read):")
+    print(scoring.by_severity(df).to_string())
+    update_summary(SUMMARY_CSV, summary)
+    print(f"\nClips: {out}\nSummary: {SUMMARY_CSV}")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("model", choices=sorted(models.MODELS))
+    ap.add_argument("--n", type=int, default=50, help="clips, spread over the test speakers")
+    ap.add_argument("--all", action="store_true", help="the full test split (1,169 clips)")
+    ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--device", default=None, help="cuda, mps or cpu (default: automatic)")
+    a = ap.parse_args()
+    run(a.model, None if a.all else a.n, a.threads, a.device)
