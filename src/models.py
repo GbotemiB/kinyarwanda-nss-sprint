@@ -200,9 +200,10 @@ class HfW2vBert:
 
 
 class HfWhisper:
-    """A Whisper model run with transformers. fp16 on cuda, fp32 on mps and cpu. Greedy decoding."""
+    """A Whisper model run with transformers. fp16 on cuda (fp32 if paths has "fp32"), fp32 on mps and cpu. Greedy decoding."""
 
     LANGUAGE = "sw"  # CDLI decodes Kinyarwanda with the Swahili language token
+    MAX_NEW_TOKENS = 444  # Whisper's limit of 448 minus the 4 prompt tokens. CDLI's pooled WER includes loops this long
 
     def __init__(self, paths, num_threads, device):
         import torch
@@ -212,7 +213,7 @@ class HfWhisper:
 
         self.torch = torch
         self.device = device or config.get_device()
-        dtype = torch.float16 if self.device == "cuda" else torch.float32
+        dtype = torch.float16 if self.device == "cuda" and "fp32" not in paths else torch.float32
         torch.set_num_threads(num_threads)
         self.processor = AutoProcessor.from_pretrained(paths["repo"])
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(
@@ -224,7 +225,7 @@ class HfWhisper:
 
     def _generate(self, feats, **kwargs):
         with self.torch.inference_mode():
-            ids = self.model.generate(feats.to(self.device, self.dtype), max_new_tokens=200, **kwargs)
+            ids = self.model.generate(feats.to(self.device, self.dtype), max_new_tokens=self.MAX_NEW_TOKENS, **kwargs)
         return self.processor.batch_decode(ids, skip_special_tokens=True)[0].strip()
 
     def transcribe(self, arrays):
@@ -252,9 +253,12 @@ def download(name):
     return {f: hf_hub_download(spec["repo"], f) for f in spec["files"]}
 
 
-def load_model(name, num_threads=4, device=None):
+def load_model(name, num_threads=4, device=None, fp32=False):
+    """fp32=True makes a Whisper model run in fp32 on cuda too (other families ignore it)."""
     spec = MODELS[name]
     paths = {"repo": spec["repo"], **download(name)}
     if "quantize" in spec:
         paths["quantize"] = spec["quantize"]
+    if fp32:
+        paths["fp32"] = True
     return FAMILIES[spec["family"]](paths, num_threads, device)

@@ -163,6 +163,12 @@ def test_choose_rows_with_n_larger_than_rows_returns_all():
 
 
 # --- resume and summary
+def test_result_label_keeps_fp32_runs_apart():
+    assert zero_shot.result_label("whisper-ky-cdli", False) == "whisper-ky-cdli"
+    assert zero_shot.result_label("whisper-ky-cdli", True) == "whisper-ky-cdli-fp32"
+
+
+
 META = {"audio_id": "a1", "speaker_id": "RW002", "prompt_type": "picture", "audio_length": 3.0,
         "transcription": "mu muhanda"}
 

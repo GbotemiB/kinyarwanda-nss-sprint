@@ -102,6 +102,23 @@ def test_whisper_registry_entries_use_hf_whisper():
     assert models.HfWhisper.LANGUAGE == "sw"
 
 
+def test_whisper_token_limit_is_the_whisper_default_minus_the_prompt():
+    assert models.HfWhisper.MAX_NEW_TOKENS == 448 - 4
+
+
+def test_load_model_passes_fp32_only_when_asked(monkeypatch):
+    seen = []
+
+    class Recorder:
+        def __init__(self, paths, num_threads, device):
+            seen.append(paths)
+
+    monkeypatch.setitem(models.FAMILIES, "hf_whisper", Recorder)
+    models.load_model("whisper-small-cdli")
+    models.load_model("whisper-small-cdli", fp32=True)
+    assert "fp32" not in seen[0] and seen[1]["fp32"] is True
+
+
 def test_append_result_writes_header_once(tmp_path):
     path = tmp_path / "out.csv"
     row = {c: 1 for c in smoke_models.CSV_COLUMNS}
