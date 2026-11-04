@@ -8,9 +8,14 @@
 # Two GPUs (Kaggle T4 x2): torchrun --nproc_per_node 2 src/finetune_w2vbert.py ... (one process per GPU).
 #        The accumulation steps then shrink so the effective batch stays at --effective_batch (default 16).
 # New session with an empty disk: python src/finetune_w2vbert.py --run_name X --hub_model_id user/repo --fetch_only
+# Tracking: add --wandb to log numbers (no transcripts or audio) to Weights and Biases. Needs WANDB_API_KEY in .env or Secrets.
+#        The run name is the wandb run id, so use a new --run_name for every experiment. A resumed run continues its wandb run.
 import argparse
 import json
+import numbers
 import os
+import re
+import subprocess
 from pathlib import Path
 
 import jiwer
@@ -73,9 +78,58 @@ def parse_args(argv=None):
     ap.add_argument("--eval_test", action="store_true", help="score the best model on the test split at the end")
     ap.add_argument("--hub_model_id", default=None,
                     help="push checkpoints to this PRIVATE Hugging Face repo, e.g. user/w2vbert-ky-ft (needs a write token)")
+    ap.add_argument("--wandb", action="store_true",
+                    help="log numbers (no transcripts or audio) to Weights and Biases. Needs WANDB_API_KEY")
+    ap.add_argument("--wandb_project", default="kinyarwanda-nss-sprint")
+    ap.add_argument("--wandb_entity", default=None,
+                    help="wandb team or user (default: WANDB_ENTITY from .env or Secrets, else your default entity)")
     ap.add_argument("--fetch_only", action="store_true",
                     help="download last-checkpoint/ from --hub_model_id into the run folder (if it has none), then exit")
     return ap.parse_args(argv)
+
+
+def report_to(a):
+    """TrainingArguments report_to: wandb only when asked for."""
+    return "wandb" if a.wandb else "none"
+
+
+def git_commit():
+    """Short hash of the code that is running, or "unknown" outside a git checkout."""
+    try:
+        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=config.ROOT, capture_output=True,
+                             text=True, check=True)
+        return out.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def setup_wandb(a):
+    """Set the wandb environment for this run. Does nothing unless --wandb. The run id is the run name, so a run
+    resumed after a disconnect continues the same wandb run. Checkpoints are never uploaded to wandb."""
+    if not a.wandb:
+        return
+    assert re.fullmatch(r"[A-Za-z0-9_.-]+", a.run_name), f"--run_name {a.run_name!r} cannot be a wandb run id"
+    key = config.get_secret("WANDB_API_KEY")
+    assert key, "--wandb needs WANDB_API_KEY in .env, Colab Secrets or Kaggle Secrets"
+    entity = a.wandb_entity or config.get_secret("WANDB_ENTITY")
+    os.environ.update({"WANDB_API_KEY": key, "WANDB_PROJECT": a.wandb_project, "WANDB_RUN_ID": a.run_name,
+                       "WANDB_NAME": a.run_name, "WANDB_RESUME": "allow", "WANDB_LOG_MODEL": "false",
+                       "WANDB_WATCH": "false"})
+    if entity:
+        os.environ["WANDB_ENTITY"] = entity
+
+
+def init_wandb(a):
+    """Start the wandb run on the main process, with our settings in its config. Trainer then logs into it."""
+    import wandb
+
+    wandb.init(config={"git_commit": git_commit(), "world_size": world_size(), "effective_batch": a.effective_batch,
+                       "script_args": vars(a)})
+
+
+def numeric_summary(values, prefix):
+    """The numbers of a summary dict as {prefix/name: value}. Text and None are left out."""
+    return {f"{prefix}/{k}": v for k, v in values.items() if isinstance(v, numbers.Number)}
 
 
 def world_size():
@@ -155,7 +209,7 @@ def build_training_args(a, output_dir, fp16):
         gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
         eval_strategy="steps", eval_steps=a.eval_steps, save_strategy="steps", save_steps=a.eval_steps,
         save_total_limit=3, load_best_model_at_end=True, metric_for_best_model="wer", greater_is_better=False,
-        logging_steps=25, report_to="none", remove_unused_columns=False, dataloader_num_workers=a.workers,
+        logging_steps=25, report_to=report_to(a), remove_unused_columns=False, dataloader_num_workers=a.workers,
         eval_accumulation_steps=8, use_cpu=a.cpu, seed=42, label_names=["labels"],
         # two GPUs: masked_spec_embed gets no gradient in a step with no SpecAugment mask, and DDP fails without this
         ddp_find_unused_parameters=True, **hub_args(a))
@@ -200,12 +254,18 @@ def evaluate_test(trainer, processor, a, run_name):
         zero_shot.update_summary(zero_shot.SUMMARY_CSV, summary)
         print(f"\nSummary: {zero_shot.SUMMARY_CSV}")
     print(f"Clips: {out_dir / f'{run_name}_test.csv'}")
+    if a.wandb:
+        import wandb
+
+        if wandb.run is not None:  # Trainer may already have closed the run
+            wandb.run.summary.update(numeric_summary(summary, "test"))
 
 
 def main(a):
     from transformers import AutoModelForCTC, AutoProcessor, EarlyStoppingCallback, Trainer, set_seed
 
     config.hf_login()
+    setup_wandb(a)
     set_seed(42)
     output_dir = config.RUNS_DIR / a.run_name
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -239,6 +299,8 @@ def main(a):
         compute_metrics=make_compute_metrics(processor.tokenizer), processing_class=processor,
         callbacks=[EarlyStoppingCallback(early_stopping_patience=a.patience), peak_memory_callback()])
 
+    if a.wandb and trainer.is_world_process_zero():
+        init_wandb(a)
     last = find_resume_checkpoint(output_dir)
     print(f"Resuming from {last}" if last else "Starting a new run")
     trainer.train(resume_from_checkpoint=last)
@@ -258,6 +320,10 @@ def main(a):
         print(f"\nBest model saved to {best}\nValidation: {final}")
     if a.eval_test:
         evaluate_test(trainer, processor, a, a.run_name)
+    if a.wandb and main_process:
+        import wandb
+
+        wandb.finish()
 
 
 if __name__ == "__main__":

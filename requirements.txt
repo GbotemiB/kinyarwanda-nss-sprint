@@ -10,6 +10,7 @@ jiwer
 pandas
 soundfile
 python-dotenv
+wandb
 onnxruntime
 sherpa-onnx
 

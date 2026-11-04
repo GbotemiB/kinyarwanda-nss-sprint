@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -154,6 +155,107 @@ def test_check_weights_file_warns_for_a_shard_without_index(tmp_path, capsys):
     (tmp_path / "model-001.safetensors").write_bytes(b"x")
     assert ft.check_weights_file(tmp_path) is False
     assert "model-001.safetensors" in capsys.readouterr().out
+
+
+# --- wandb
+WANDB_KEYS = ["WANDB_API_KEY", "WANDB_PROJECT", "WANDB_ENTITY", "WANDB_RUN_ID", "WANDB_NAME", "WANDB_RESUME",
+              "WANDB_LOG_MODEL", "WANDB_WATCH"]
+
+
+def _clean_wandb_env(monkeypatch):
+    for key in WANDB_KEYS:
+        monkeypatch.setenv(key, "x")  # setting first makes monkeypatch remove it again after the test
+        monkeypatch.delenv(key)
+
+
+def _fake_secrets(monkeypatch, **secrets):
+    monkeypatch.setattr(ft.config, "get_secret", lambda name: secrets[name] if name in secrets else None)
+
+
+def test_wandb_is_off_by_default(tmp_path):
+    a = ft.parse_args(["--cpu"])
+    assert a.wandb is False and a.wandb_project == "kinyarwanda-nss-sprint" and a.wandb_entity is None
+    assert ft.build_training_args(a, tmp_path, fp16=False).report_to == []  # "none" means no reporting
+
+
+def test_wandb_flag_turns_on_trainer_reporting(tmp_path):
+    a = ft.parse_args(["--cpu", "--wandb"])
+    assert ft.report_to(a) == "wandb"
+    assert ft.build_training_args(a, tmp_path, fp16=False).report_to == ["wandb"]
+
+
+def test_setup_wandb_does_nothing_when_off(monkeypatch):
+    _clean_wandb_env(monkeypatch)
+    ft.setup_wandb(ft.parse_args([]))
+    assert not any(key in ft.os.environ for key in WANDB_KEYS)
+
+
+def test_setup_wandb_needs_a_key(monkeypatch):
+    _clean_wandb_env(monkeypatch)
+    _fake_secrets(monkeypatch)
+    with pytest.raises(AssertionError, match="WANDB_API_KEY"):
+        ft.setup_wandb(ft.parse_args(["--wandb"]))
+
+
+def test_setup_wandb_sets_the_run_environment(monkeypatch):
+    _clean_wandb_env(monkeypatch)
+    _fake_secrets(monkeypatch, WANDB_API_KEY="key", WANDB_ENTITY="team")
+    ft.setup_wandb(ft.parse_args(["--wandb", "--run_name", "w2vbert-ky-ft-3ep"]))
+    env = ft.os.environ
+    assert env["WANDB_API_KEY"] == "key" and env["WANDB_ENTITY"] == "team"
+    assert env["WANDB_PROJECT"] == "kinyarwanda-nss-sprint"
+    assert env["WANDB_RUN_ID"] == env["WANDB_NAME"] == "w2vbert-ky-ft-3ep"
+    assert env["WANDB_RESUME"] == "allow" and env["WANDB_LOG_MODEL"] == "false" and env["WANDB_WATCH"] == "false"
+
+
+def test_wandb_entity_flag_beats_the_secret(monkeypatch):
+    _clean_wandb_env(monkeypatch)
+    _fake_secrets(monkeypatch, WANDB_API_KEY="key", WANDB_ENTITY="team")
+    ft.setup_wandb(ft.parse_args(["--wandb", "--wandb_entity", "mine"]))
+    assert ft.os.environ["WANDB_ENTITY"] == "mine"
+
+
+def test_setup_wandb_leaves_the_entity_unset_when_none_is_given(monkeypatch):
+    _clean_wandb_env(monkeypatch)
+    _fake_secrets(monkeypatch, WANDB_API_KEY="key")
+    ft.setup_wandb(ft.parse_args(["--wandb"]))
+    assert "WANDB_ENTITY" not in ft.os.environ
+
+
+def test_setup_wandb_rejects_a_run_name_that_cannot_be_a_run_id(monkeypatch):
+    _clean_wandb_env(monkeypatch)
+    _fake_secrets(monkeypatch, WANDB_API_KEY="key")
+    with pytest.raises(AssertionError, match="run id"):
+        ft.setup_wandb(ft.parse_args(["--wandb", "--run_name", "a/b"]))
+
+
+def test_numeric_summary_keeps_numbers_and_drops_text_and_none():
+    summary = {"model": "m", "WER": 42.8, "clips": 1169, "peak_memory_gb": None, "device": "cuda",
+               "WER_cdli": np.float64(39.8)}
+    assert ft.numeric_summary(summary, "test") == {"test/WER": 42.8, "test/clips": 1169, "test/WER_cdli": 39.8}
+
+
+def test_init_wandb_logs_settings_and_never_secrets(monkeypatch):
+    import sys
+
+    seen = {}
+
+    class FakeWandb:
+        @staticmethod
+        def init(**kwargs):
+            seen.update(kwargs)
+
+    monkeypatch.setitem(sys.modules, "wandb", FakeWandb)
+    monkeypatch.setattr(ft, "world_size", lambda: 2)
+    ft.init_wandb(ft.parse_args(["--wandb", "--run_name", "r1"]))
+    cfg = seen["config"]
+    assert cfg["world_size"] == 2 and cfg["effective_batch"] == 16 and cfg["script_args"]["run_name"] == "r1"
+    assert "git_commit" in cfg
+    assert not any("key" in k.lower() or "token" in k.lower() for k in cfg["script_args"])
+
+
+def test_git_commit_is_a_short_hash_or_unknown():
+    assert re.fullmatch(r"[0-9a-f]{4,40}|unknown", ft.git_commit())
 
 
 # --- two GPUs
