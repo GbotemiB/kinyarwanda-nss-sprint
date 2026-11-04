@@ -43,6 +43,11 @@ MODELS = {
         "repo": "cdli/whisper-large-v3_finetuned_kinyarwanda_nonstandard_speech_v1.0",  # CDLI baseline, 6.2 GB
         "files": [],
     },
+    "whisper-small-cdli": {
+        "family": "hf_whisper",
+        "repo": "cdli/whisper-small_finetuned_rwandan_kinyarwanda_nonstandard_speech_v1.0",  # CDLI small, 0.97 GB
+        "files": [],
+    },
     "w2vbert-ky-int8": {
         "family": "onnx_w2vbert",
         "repo": "OpenVoiceOS/w2v-bert-2.0-kinyarwanda-onnx",

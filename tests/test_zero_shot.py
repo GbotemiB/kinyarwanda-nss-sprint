@@ -61,6 +61,37 @@ def test_cer_nospace_counts_a_real_character_error():
     assert scoring.score(df)["CER_nospace"] == 12.5
 
 
+def test_normalise_cdli_joins_the_elision_apostrophe():
+    assert scoring.normalise_cdli("n'abantu") == "nabantu"
+    assert scoring.normalise("n'abantu") == "n abantu"  # the plain Whisper normaliser splits it
+
+
+def test_normalise_cdli_unifies_apostrophe_glyphs():
+    assert (scoring.normalise_cdli("by\u2019abahanzi") == scoring.normalise_cdli("by'abahanzi")
+            == scoring.normalise_cdli("by`abahanzi") == "byabahanzi")
+
+
+def test_cdli_scores_forgive_a_missing_apostrophe_but_the_plain_scores_do_not():
+    df = scoring.prepare(_frame(["n'abantu bose"], ["nabantu bose"]))
+    s = scoring.score(df)
+    assert s["WER_cdli"] == 0 and s["utt_WER_cdli"] == 0 and s["raw_WER_cdli"] == 0
+    assert s["WER"] > 0
+
+
+def test_cdli_scores_use_the_plain_greedy_text_for_the_raw_columns():
+    looped = "onori, " * 40
+    df = scoring.prepare(_frame(["a b c"], ["a b c"], raws=[looped]))
+    s = scoring.score(df)
+    assert s["WER_cdli"] == 0 and s["raw_WER_cdli"] > 0
+    assert s["raw_utt_WER_cdli"] == 100.0  # capped at 1.0 per utterance, shown in percent
+
+
+def test_by_severity_can_use_the_cdli_column():
+    df = scoring.prepare(_frame(["n'a b"], ["na b"], speakers=["s1"]))
+    assert scoring.by_severity(df)["Mild"] > 0
+    assert scoring.by_severity(df, "utt_wer_c")["Mild"] == 0
+
+
 def test_utterance_wer_is_capped_at_one():
     df = scoring.prepare(_frame(["a"], ["x y z w v"]))
     assert df["utt_wer"].iloc[0] == 1.0

@@ -98,6 +98,7 @@ def test_looks_like_loop_accepts_normal_text_and_empty():
 def test_whisper_registry_entries_use_hf_whisper():
     assert models.MODELS["whisper-ky-leophill"]["family"] == "hf_whisper"
     assert models.MODELS["whisper-ky-cdli"]["family"] == "hf_whisper"
+    assert models.MODELS["whisper-small-cdli"]["family"] == "hf_whisper"
     assert models.HfWhisper.LANGUAGE == "sw"
 
 
