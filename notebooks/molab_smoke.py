@@ -95,6 +95,9 @@ def _(BRANCH, REPO, WORK, os, sh, tokens_ready):
         sh(["git", "-C", str(repo_dir), "fetch", "-q", _url, BRANCH])
         sh(["git", "-C", str(repo_dir), "checkout", "-q", "-B", BRANCH, "FETCH_HEAD"])
     sh(["git", "-C", str(repo_dir), "log", "--oneline", "-3"])
+    # molab's Python does not put the script's folder on the import path, so `import config` fails in src/ scripts.
+    # Every child process started by sh() inherits this.
+    os.environ["PYTHONPATH"] = str(repo_dir / "src")
     return (repo_dir,)
 
 
