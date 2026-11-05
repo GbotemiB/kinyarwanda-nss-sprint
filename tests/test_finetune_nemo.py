@@ -76,3 +76,13 @@ def test_best_weights_load_from_a_checkpoint_that_holds_a_config_object(tmp_path
     other = torch.nn.Linear(3, 2)
     fn.load_best_weights(other, path)
     assert torch.equal(other.weight, net.weight) and torch.equal(other.bias, net.bias)
+
+
+def test_baseline_wer_is_read_from_the_validate_result_and_is_none_when_missing():
+    assert fn.baseline_wer_from([{"val_loss": 1.2, "val_wer": 0.63}]) == 0.63
+    assert fn.baseline_wer_from([{"val_loss": 1.2}]) is None
+    assert fn.baseline_wer_from([]) is None and fn.baseline_wer_from(None) is None
+
+
+def test_baseline_measurement_can_be_skipped():
+    assert fn.parse_args([]).skip_baseline is False and fn.parse_args(["--skip_baseline"]).skip_baseline is True

@@ -34,6 +34,7 @@ def parse_args(argv=None):
     ap.add_argument("--max_duration", type=float, default=30.0, help="longer clips are skipped")
     ap.add_argument("--patience", type=int, default=3, help="stop after this many validations with no gain")
     ap.add_argument("--val_check_steps", type=int, default=None, help="validate every this many batches (default: every epoch)")
+    ap.add_argument("--skip_baseline", action="store_true", help="do not measure the validation WER of the pretrained model first")
     ap.add_argument("--cpu", action="store_true")
     ap.add_argument("--wandb", action="store_true", help="log numbers only to Weights and Biases (needs WANDB_API_KEY)")
     ap.add_argument("--wandb_project", default="kinyarwanda-nss-sprint")
@@ -79,6 +80,13 @@ def trainer_kwargs(a, cuda):
     if a.val_check_steps:
         kwargs["val_check_interval"] = a.val_check_steps
     return kwargs
+
+
+def baseline_wer_from(results):
+    """val_wer from what trainer.validate() returned (a list with one metrics dict), or None if it is not there."""
+    if results and "val_wer" in results[0]:
+        return float(results[0]["val_wer"])
+    return None
 
 
 def load_best_weights(model, checkpoint_path):
@@ -135,6 +143,10 @@ def main(a):
         model.cfg.optim = OmegaConf.create(optim_config(a))
     model.setup_optimization(OmegaConf.create(optim_config(a)))
 
+    baseline_wer = None
+    if not a.skip_baseline:  # the pretrained model on the validation split, so the fine-tuning gain can be read
+        baseline_wer = baseline_wer_from(trainer.validate(model))
+        print(f"Validation WER of the pretrained model, before any training: {baseline_wer}")
     t0 = time.time()
     trainer.fit(model)
     minutes = (time.time() - t0) / 60
@@ -147,11 +159,11 @@ def main(a):
     out = run_dir / "best.nemo"
     model.save_to(str(out))
     best_wer = float(checkpoint.best_model_score) if checkpoint.best_model_score is not None else None
-    summary = {"args": vars(a), "git_commit": git_commit(), "train_hours": round(hours, 2), "best_val_wer": best_wer,
+    summary = {"args": vars(a), "git_commit": git_commit(), "train_hours": round(hours, 2), "baseline_val_wer": baseline_wer, "best_val_wer": best_wer,
                "epochs_run": trainer.current_epoch, "steps": trainer.global_step, "train_minutes": round(minutes, 1),
                "best_checkpoint": best_path}
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=1))
-    print(f"\nBest validation WER {best_wer} after {trainer.current_epoch} epochs ({minutes:.0f} min). Saved {out}")
+    print(f"\nValidation WER: before training {baseline_wer}, best {best_wer}, after {trainer.current_epoch} epochs ({minutes:.0f} min). Saved {out}")
     print("Score it with: python src/zero_shot.py nemo-ctc-ft --split validation --all  and  --split test --all")
 
 
