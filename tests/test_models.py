@@ -85,6 +85,38 @@ def test_texts_from_nemo_output_handles_every_return_type():
     assert models.texts_from_nemo_output([]) == []
 
 
+def _nemo_without_loading(fake_model):
+    obj = models.NemoCtc.__new__(models.NemoCtc)  # skip __init__, which needs the nemo package
+    obj.model = fake_model
+    return obj
+
+
+def test_nemo_transcribe_writes_one_wav_per_clip_and_asks_for_no_progress_bar():
+    import numpy as np
+    import soundfile as sf
+
+    seen = {}
+
+    class Fake:
+        def transcribe(self, files, batch_size, verbose=True):
+            seen.update(batch_size=batch_size, verbose=verbose, durations=[sf.info(f).duration for f in files])
+            return [f" text {i} " for i, _ in enumerate(files)]
+
+    out = _nemo_without_loading(Fake()).transcribe([np.zeros(16000, dtype="float32"), np.zeros(8000, dtype="float32")])
+    assert out == ["text 0", "text 1"]
+    assert seen["batch_size"] == 2 and seen["verbose"] is False and seen["durations"] == [1.0, 0.5]
+
+
+def test_nemo_transcribe_falls_back_for_versions_without_the_verbose_argument():
+    import numpy as np
+
+    class OldNemo:
+        def transcribe(self, files, batch_size):
+            return (["old style"], ["other candidates"])
+
+    assert _nemo_without_loading(OldNemo()).transcribe([np.zeros(1600, dtype="float32")]) == ["old style"]
+
+
 def test_w2vbert_blank_matches_vocab_file_convention():
     assert models.OnnxW2vBert.BLANK == 29
 

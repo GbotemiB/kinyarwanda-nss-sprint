@@ -365,7 +365,9 @@ class NemoCtc:
     def __init__(self, paths, num_threads, device):
         import nemo.collections.asr as nemo_asr
         import torch
+        from nemo.utils import logging as nemo_logging
 
+        nemo_logging.setLevel(nemo_logging.ERROR)  # NeMo prints several warning lines for every transcribe() call
         self.device = "cuda" if torch.cuda.is_available() and device in (None, "cuda") else "cpu"  # NeMo has no MPS support
         torch.set_num_threads(num_threads)
         repo, cls = paths["repo"], nemo_asr.models.EncDecCTCModelBPE
@@ -386,7 +388,10 @@ class NemoCtc:
                 path = Path(tmp) / f"{i}.wav"
                 sf.write(path, np.asarray(a, dtype=np.float32), SR)
                 files.append(str(path))
-            out = self.model.transcribe(files, batch_size=len(files))  # the first argument is a list of wav files in every NeMo version
+            try:  # the first argument is a list of wav files in every NeMo version
+                out = self.model.transcribe(files, batch_size=len(files), verbose=False)  # no progress bar
+            except TypeError:  # older NeMo versions have no verbose argument
+                out = self.model.transcribe(files, batch_size=len(files))
         return texts_from_nemo_output(out)
 
 

@@ -59,3 +59,20 @@ def test_trainer_kwargs_use_mixed_precision_only_on_a_gpu():
 
 def test_validation_interval_is_only_set_when_asked_for():
     assert fn.trainer_kwargs(fn.parse_args(["--val_check_steps", "200"]), True)["val_check_interval"] == 200
+
+
+class _ConfigLikeObject:  # stands in for the NeMo DictConfig that a Lightning checkpoint holds
+    pass
+
+
+def test_best_weights_load_from_a_checkpoint_that_holds_a_config_object(tmp_path):
+    import torch
+
+    net = torch.nn.Linear(3, 2)
+    path = tmp_path / "best.ckpt"
+    torch.save({"state_dict": net.state_dict(), "hyper_parameters": {"cfg": _ConfigLikeObject()}}, path)
+    with pytest.raises(Exception):  # the default weights-only mode refuses it, which is what failed on Colab
+        torch.load(path, map_location="cpu", weights_only=True)
+    other = torch.nn.Linear(3, 2)
+    fn.load_best_weights(other, path)
+    assert torch.equal(other.weight, net.weight) and torch.equal(other.bias, net.bias)

@@ -81,6 +81,15 @@ def trainer_kwargs(a, cuda):
     return kwargs
 
 
+def load_best_weights(model, checkpoint_path):
+    """Load the weights of the best checkpoint into the model. The checkpoint was written by this run seconds ago and holds
+    a NeMo config object, which torch.load refuses in its default weights-only mode, so weights_only=False is needed."""
+    import torch
+
+    state = torch.load(checkpoint_path, map_location="cpu", weights_only=False)["state_dict"]
+    model.load_state_dict(state)
+
+
 def import_lightning():
     """NeMo 2.x uses the `lightning` package, older versions use `pytorch_lightning`."""
     try:
@@ -107,6 +116,8 @@ def main(a):
     cls = nemo_asr.models.EncDecCTCModelBPE
     model = (cls.restore_from(a.pretrained, map_location="cpu") if a.pretrained.endswith(".nemo")
              else cls.from_pretrained(a.pretrained, map_location="cpu"))  # the tokenizer stays as it is
+    if hasattr(model, "wer"):
+        model.wer.log_prediction = False  # NeMo prints reference and prediction pairs for every validation batch
     model.setup_training_data(OmegaConf.create(train_ds_config(a, manifests["train"])))
     model.setup_validation_data(OmegaConf.create(val_ds_config(a, manifests["validation"])))
 
@@ -130,7 +141,7 @@ def main(a):
 
     best_path = checkpoint.best_model_path
     if best_path:  # the best validation WER, not the last epoch
-        model.load_state_dict(torch.load(best_path, map_location="cpu")["state_dict"])
+        load_best_weights(model, best_path)
     else:
         print("WARNING: no validation ran, saving the final weights")
     out = run_dir / "best.nemo"
