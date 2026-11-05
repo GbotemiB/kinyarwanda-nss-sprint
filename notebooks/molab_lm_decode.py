@@ -129,8 +129,12 @@ def _(WORK, metadata, repo_dir, sh, sys):
     constraints = WORK / "constraints.txt"
     constraints.write_text("\n".join(_pins) + "\n")
     sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "Cython", "packaging", "nemo_toolkit[asr]"])
-    sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "pyctcdecode", "jiwer", "soundfile", "python-dotenv", "pandas",
-        "datasets", "huggingface_hub", "pyarrow", "transformers>=4.45"])
+    # pyctcdecode asks for numpy<2. On Python 3.13 that makes pip build numpy 1.26 from source, and the build fails. So it goes in with
+    # --no-deps, with its two other requirements added by hand. It runs fine with the newer numpy that NeMo already installed.
+    sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "--no-deps", "pyctcdecode"])
+    sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "pygtrie", "hypothesis", "jiwer", "soundfile", "python-dotenv",
+        "pandas", "datasets", "huggingface_hub", "pyarrow", "transformers>=4.45"])
+    sh([sys.executable, "-c", "import numpy, pyctcdecode; print('numpy', numpy.__version__, '| pyctcdecode', pyctcdecode.__version__)"])
     return (constraints,)
 
 
