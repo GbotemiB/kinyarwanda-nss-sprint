@@ -107,3 +107,32 @@ def test_freeze_bn_callback_keeps_batch_norm_layers_in_eval_mode_and_leaves_othe
 def test_freeze_bn_is_on_by_default_and_can_be_turned_off():
     assert fn.parse_args([]).freeze_bn is True and fn.parse_args(["--freeze_bn"]).freeze_bn is True
     assert fn.parse_args(["--no-freeze_bn"]).freeze_bn is False
+
+
+def test_find_best_checkpoint_picks_the_lowest_val_wer_in_the_file_name(tmp_path):
+    assert fn.find_best_checkpoint(tmp_path) is None
+    for name in ("best-epoch=0-val_wer=0.5120.ckpt", "best-epoch=2-val_wer=0.4310.ckpt", "last.ckpt", "other.ckpt"):
+        (tmp_path / name).write_bytes(b"x")
+    assert fn.find_best_checkpoint(tmp_path).name == "best-epoch=2-val_wer=0.4310.ckpt"
+
+
+def test_progress_callback_prints_validations_and_skips_the_sanity_check(capsys):
+    import types
+
+    cb = fn.progress_callback(types.SimpleNamespace(Callback=object), every=100)
+    trainer = types.SimpleNamespace(callback_metrics={"val_wer": 0.5, "val_loss": 12.0, "train_loss": 1.25},
+                                    current_epoch=1, global_step=240, sanity_checking=False)
+    cb.on_validation_end(trainer, None)
+    cb.on_train_batch_end(trainer, None, None, None, 200)
+    cb.on_train_batch_end(trainer, None, None, None, 7)  # not a multiple of 100, prints nothing
+    trainer.sanity_checking = True
+    cb.on_validation_end(trainer, None)
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["[validation] epoch 1 step 240: val_wer 0.5000 val_loss 12.00",
+                   "[train] epoch 1 batch 200 step 240: loss 1.250"]
+
+
+def test_progress_bar_can_be_turned_off_and_export_mode_exists():
+    assert fn.parse_args([]).progress_bar is True and fn.parse_args(["--no-progress_bar"]).progress_bar is False
+    assert fn.trainer_kwargs(fn.parse_args(["--no-progress_bar"]), True)["enable_progress_bar"] is False
+    assert fn.parse_args(["--export_best"]).export_best is True

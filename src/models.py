@@ -405,10 +405,11 @@ def download(name):
     return {f: hf_hub_download(spec["repo"], f) for f in spec["files"]}
 
 
-def load_model(name, num_threads=4, device=None, fp32=False):
-    """fp32=True makes a Whisper model run in fp32 on cuda too (other families ignore it)."""
+def load_model(name, num_threads=4, device=None, fp32=False, repo=None):
+    """fp32=True makes a Whisper model run in fp32 on cuda too (other families ignore it). repo replaces the registry
+    entry's repo or local path, for example to score the weights of a variant run."""
     spec = MODELS[name]
-    paths = {"repo": spec["repo"], **download(name)}
+    paths = {"repo": repo or spec["repo"], **download(name)}
     if "quantize" in spec:
         paths["quantize"] = spec["quantize"]
     if fp32:

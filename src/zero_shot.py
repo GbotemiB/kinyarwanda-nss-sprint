@@ -3,6 +3,7 @@
 # are skipped on restart. Default is 50 clips spread over the test speakers (use --all for the full set).
 # Usage: pixi run python src/zero_shot.py <model name> [--n 50 | --all] [--split test|validation] [--threads 4] [--device cuda]
 #        [--fp32]  (Whisper only: fp32 instead of fp16 on cuda. Results are saved as <model name>-fp32)
+#        [--weights PATH --label NAME]  (score other weights of the same model family, results saved under NAME)
 import argparse
 import time
 
@@ -72,8 +73,8 @@ def result_label(name, fp32):
     return f"{name}-fp32" if fp32 else name
 
 
-def run(name, n, threads, device, split="test", fp32=False):
-    label = result_label(name, fp32)
+def run(name, n, threads, device, split="test", fp32=False, label=None, repo=None):
+    label = label or result_label(name, fp32)
     out = OUT_DIR / f"{label}.csv" if split == "test" else OUT_DIR / split / f"{label}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     config.hf_login()
@@ -86,7 +87,7 @@ def run(name, n, threads, device, split="test", fp32=False):
 
     if todo:
         t0 = time.time()
-        model = models.load_model(name, num_threads=threads, device=device, fp32=fp32)
+        model = models.load_model(name, num_threads=threads, device=device, fp32=fp32, repo=repo)
         used_device = getattr(model, "device", "cpu")
         print(f"loaded in {time.time() - t0:.1f} s on {used_device}")
         model.transcribe([[0.0] * 16000])  # warm-up, so the first clip's time is fair
@@ -126,7 +127,11 @@ if __name__ == "__main__":
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--device", default=None, help="cuda, mps or cpu (default: automatic)")
     ap.add_argument("--fp32", action="store_true", help="Whisper only: fp32 instead of fp16 on cuda")
+    ap.add_argument("--weights", default=None, help="use these weights (a local path or Hugging Face name) instead of the registry entry's")
+    ap.add_argument("--label", default=None, help="name for the results CSV and the summary row (needed with --weights, so runs do not mix)")
     a = ap.parse_args()
     if a.fp32 and models.MODELS[a.model]["family"] != "hf_whisper":
         ap.error("--fp32 is only for Whisper models")
-    run(a.model, None if a.all else a.n, a.threads, a.device, a.split, a.fp32)
+    if a.weights and not a.label:
+        ap.error("--weights needs --label, so its results do not mix with the registry model's")
+    run(a.model, None if a.all else a.n, a.threads, a.device, a.split, a.fp32, a.label, a.weights)

@@ -9,6 +9,7 @@
 #        Quick check: --max_steps 20 --epochs 1 --batch 4 --accum 1 --workers 2
 import argparse
 import json
+import re
 import time
 from pathlib import Path
 
@@ -37,6 +38,10 @@ def parse_args(argv=None):
     ap.add_argument("--freeze_bn", action=argparse.BooleanOptionalAction, default=True,
                     help="keep the batch-norm statistics of the pretrained model fixed (default on: with small batches they got "
                          "overwritten and validation WER doubled in 16 steps). Use --no-freeze_bn to turn it off")
+    ap.add_argument("--progress_bar", action=argparse.BooleanOptionalAction, default=True,
+                    help="the per-batch progress bar. Turn it off (--no-progress_bar) for logs that are saved to a file")
+    ap.add_argument("--export_best", action="store_true",
+                    help="no training: make best.nemo from the best checkpoint in runs/<run name>/ckpt (for a run that was stopped)")
     ap.add_argument("--skip_baseline", action="store_true", help="do not measure the validation WER of the pretrained model first")
     ap.add_argument("--cpu", action="store_true")
     ap.add_argument("--wandb", action="store_true", help="log numbers only to Weights and Biases (needs WANDB_API_KEY)")
@@ -79,7 +84,7 @@ def trainer_kwargs(a, cuda):
     """Arguments for the Lightning Trainer (callbacks and logger are added in main)."""
     kwargs = {"accelerator": "gpu" if cuda else "cpu", "devices": 1, "max_epochs": a.epochs, "max_steps": a.max_steps,
               "precision": "16-mixed" if cuda else 32, "accumulate_grad_batches": a.accum, "gradient_clip_val": 1.0,
-              "log_every_n_steps": 25, "num_sanity_val_steps": 0, "enable_progress_bar": True}
+              "log_every_n_steps": 25, "num_sanity_val_steps": 0, "enable_progress_bar": a.progress_bar}
     if a.val_check_steps:
         kwargs["val_check_interval"] = a.val_check_steps
     return kwargs
@@ -90,6 +95,47 @@ def baseline_wer_from(results):
     if results and "val_wer" in results[0]:
         return float(results[0]["val_wer"])
     return None
+
+
+def find_best_checkpoint(ckpt_dir):
+    """The checkpoint with the lowest val_wer in its file name (best-epoch=0-val_wer=0.7831.ckpt), or None."""
+    found = []
+    for path in Path(ckpt_dir).glob("best-*.ckpt"):
+        match = re.search(r"val_wer=(\d+\.\d+)", path.stem)
+        if match:
+            found.append((float(match.group(1)), path))
+    return min(found)[1] if found else None
+
+
+def progress_callback(pl, every=200):
+    """A callback that prints one line at every validation (epoch, step, val_wer, val_loss) and every `every` batches
+    (the training loss), so a log file shows the progress even without the progress bar."""
+
+    class PrintProgress(pl.Callback):
+        def on_validation_end(self, trainer, pl_module):
+            metrics = trainer.callback_metrics
+            if not trainer.sanity_checking and "val_wer" in metrics:
+                loss = f"{float(metrics['val_loss']):.2f}" if "val_loss" in metrics else "n/a"
+                print(f"[validation] epoch {trainer.current_epoch} step {trainer.global_step}: "
+                      f"val_wer {float(metrics['val_wer']):.4f} val_loss {loss}", flush=True)
+
+        def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
+            if batch_idx % every == 0:
+                metrics = trainer.callback_metrics
+                loss = f"{float(metrics['train_loss']):.3f}" if "train_loss" in metrics else "n/a"
+                print(f"[train] epoch {trainer.current_epoch} batch {batch_idx} step {trainer.global_step}: loss {loss}", flush=True)
+
+    return PrintProgress()
+
+
+def load_pretrained(name_or_path):
+    """The NeMo model from a Hugging Face name or a local .nemo file (the tokenizer stays as it is)."""
+    import nemo.collections.asr as nemo_asr
+
+    cls = nemo_asr.models.EncDecCTCModelBPE
+    if str(name_or_path).endswith(".nemo"):
+        return cls.restore_from(str(name_or_path), map_location="cpu")
+    return cls.from_pretrained(name_or_path, map_location="cpu")
 
 
 def load_best_weights(model, checkpoint_path):
@@ -127,9 +173,18 @@ def import_lightning():
 
 
 def main(a):
-    import nemo.collections.asr as nemo_asr
     import torch
     from omegaconf import OmegaConf, open_dict
+
+    if a.export_best:  # no training: turn the best checkpoint of a stopped run into best.nemo
+        run_dir = config.RUNS_DIR / a.run_name
+        best_ckpt = find_best_checkpoint(run_dir / "ckpt")
+        assert best_ckpt, f"no best-*.ckpt checkpoint in {run_dir / 'ckpt'}"
+        model = load_pretrained(a.pretrained)
+        load_best_weights(model, best_ckpt)
+        model.save_to(str(run_dir / "best.nemo"))
+        print(f"Saved {run_dir / 'best.nemo'} from {best_ckpt.name}")
+        return
 
     manifests = check_manifests(a.manifests)
     pl = import_lightning()
@@ -140,9 +195,7 @@ def main(a):
     print(f"Run {a.run_name}: train {clips} clips, {hours:.1f} h | validation {manifest_hours(manifests['validation'])[1]} clips | "
           f"cuda {cuda} | effective batch {a.batch * a.accum}")
 
-    cls = nemo_asr.models.EncDecCTCModelBPE
-    model = (cls.restore_from(a.pretrained, map_location="cpu") if a.pretrained.endswith(".nemo")
-             else cls.from_pretrained(a.pretrained, map_location="cpu"))  # the tokenizer stays as it is
+    model = load_pretrained(a.pretrained)
     if hasattr(model, "wer"):
         model.wer.log_prediction = False  # NeMo prints reference and prediction pairs for every validation batch
     model.setup_training_data(OmegaConf.create(train_ds_config(a, manifests["train"])))
@@ -150,7 +203,8 @@ def main(a):
 
     checkpoint = pl.callbacks.ModelCheckpoint(dirpath=str(run_dir / "ckpt"), monitor="val_wer", mode="min", save_top_k=1,
                                               filename="best-{epoch}-{val_wer:.4f}", save_weights_only=True)
-    callbacks = [checkpoint, pl.callbacks.EarlyStopping(monitor="val_wer", mode="min", patience=a.patience)]
+    callbacks = [checkpoint, pl.callbacks.EarlyStopping(monitor="val_wer", mode="min", patience=a.patience),
+                 progress_callback(pl)]
     if a.freeze_bn:
         callbacks.append(freeze_bn_callback(pl))
     logger = False

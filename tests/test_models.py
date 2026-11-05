@@ -117,6 +117,19 @@ def test_nemo_transcribe_falls_back_for_versions_without_the_verbose_argument():
     assert _nemo_without_loading(OldNemo()).transcribe([np.zeros(1600, dtype="float32")]) == ["old style"]
 
 
+def test_load_model_can_replace_the_registry_repo(monkeypatch):
+    seen = []
+
+    class Recorder:
+        def __init__(self, paths, num_threads, device):
+            seen.append(paths["repo"])
+
+    monkeypatch.setitem(models.FAMILIES, "nemo_ctc", Recorder)
+    models.load_model("nemo-ctc-ft")
+    models.load_model("nemo-ctc-ft", repo="/somewhere/variant.nemo")
+    assert seen[0].endswith("nemo-ctc-ft/best.nemo") and seen[1] == "/somewhere/variant.nemo"
+
+
 def test_w2vbert_blank_matches_vocab_file_convention():
     assert models.OnnxW2vBert.BLANK == 29
 
