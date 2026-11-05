@@ -1,0 +1,106 @@
+# Text for a word language model (KenLM) that helps CTC decoding. Two sources, both cleaned like our training targets (train_data.clean_label):
+#   1. Kinyarwanda sentences of the public Common Voice repository (sentence text, which Common Voice publishes under CC0; licence still to be
+#      confirmed in CLAUDE.md), downloaded into data/lm_text/cv_rw/.
+#   2. The transcripts of the train split. Never dev, test or extra.
+# The train transcripts also hold the sentences that speakers read in the text prompts, and the same prompts appear in test. So a model
+# built on them knows the text-prompt sentences (that is phrase mode). Judge the language model on picture-prompt clips for open speech.
+# This script only writes the text files and a report. The language model itself is built from them (see CLAUDE.md, section 15).
+# Usage: pixi run python src/lm_corpus.py [--fetch] [--train_weight 20]
+import argparse
+import collections
+import urllib.request
+from pathlib import Path
+
+import config
+import train_data
+
+CV_BASE = "https://raw.githubusercontent.com/common-voice/common-voice/main/server/data/rw/"
+CV_FILES = ["sentence-collector.txt", "partner.rw.txt"] + [f"partner-{n}.rw.txt" for n in range(2, 19)]
+LM_DIR = config.DATA_DIR / "lm_text"
+
+
+def fetch_cv(folder, base=CV_BASE, files=CV_FILES):
+    """Download the Common Voice sentence files that are not in the folder yet. Returns the paths."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in files:
+        target = folder / name
+        if not target.exists():
+            with urllib.request.urlopen(base + name, timeout=120) as reply:
+                target.write_bytes(reply.read())
+    return [folder / name for name in files]
+
+
+def clean_lines(lines):
+    """Clean every line like a training target and drop the lines that end up empty."""
+    cleaned = (train_data.clean_label(line) for line in lines)
+    return [line for line in cleaned if line]
+
+
+def read_cv(folder, files=CV_FILES):
+    """The cleaned sentences of the Common Voice files, one list in file order, duplicates removed (first one kept)."""
+    seen, out = set(), []
+    for name in files:
+        for line in clean_lines(Path(folder, name).read_text(encoding="utf-8").splitlines()):
+            if line not in seen:
+                seen.add(line)
+                out.append(line)
+    return out
+
+
+def split_transcripts(metadata, split):
+    """Cleaned transcripts of one split from the dataset metadata table (columns `split` and `transcription`)."""
+    return clean_lines(metadata.loc[metadata["split"] == split, "transcription"])
+
+
+def mix(cv_lines, train_lines, train_weight):
+    """Common Voice lines once, then the train transcripts `train_weight` times (a count-based weight: lmplz has no weights)."""
+    assert train_weight >= 1, "train_weight must be at least 1"
+    return list(cv_lines) + list(train_lines) * train_weight
+
+
+def vocabulary(lines):
+    return collections.Counter(word for line in lines for word in line.split())
+
+
+def leakage_report(corpus_lines, reference_lines):
+    """How much of the evaluation text the corpus already holds: whole sentences that are identical, and the share of reference
+    words that are not in the corpus (the out-of-vocabulary rate, which limits what a language model can add)."""
+    corpus_sentences, vocab = set(corpus_lines), vocabulary(corpus_lines)
+    words = [word for line in reference_lines for word in line.split()]
+    return {"sentences": len(reference_lines), "identical_sentences": sum(line in corpus_sentences for line in reference_lines),
+            "words": len(words), "oov_percent": round(100 * sum(word not in vocab for word in words) / len(words), 1)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cv_dir", default=str(LM_DIR / "cv_rw"))
+    ap.add_argument("--out", default=str(LM_DIR))
+    ap.add_argument("--fetch", action="store_true", help="download the Common Voice sentence files first")
+    ap.add_argument("--train_weight", type=int, default=20, help="the train transcripts are repeated this many times in the mixed corpus")
+    a = ap.parse_args()
+
+    import pandas as pd
+    from huggingface_hub import hf_hub_download
+
+    if a.fetch:
+        fetch_cv(a.cv_dir)
+    cv = read_cv(a.cv_dir)
+    metadata = pd.read_csv(hf_hub_download(config.KY_REPO, "metadata.csv", repo_type="dataset", token=config.get_secret("HF_TOKEN")))
+    train = split_transcripts(metadata, "train")
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "corpus_cv.txt").write_text("\n".join(cv) + "\n", encoding="utf-8")
+    (out / "corpus_train.txt").write_text("\n".join(train) + "\n", encoding="utf-8")
+    (out / f"corpus_mix_w{a.train_weight}.txt").write_text("\n".join(mix(cv, train, a.train_weight)) + "\n", encoding="utf-8")
+    print(f"Common Voice: {len(cv)} unique sentences, {sum(len(line.split()) for line in cv)} words, vocabulary {len(vocabulary(cv))}")
+    print(f"Train transcripts: {len(train)} lines, {sum(len(line.split()) for line in train)} words, vocabulary {len(vocabulary(train))}")
+    for name, lines in (("Common Voice", cv), ("train", train), ("both", cv + train)):
+        for split in ("validation", "test"):
+            reference = split_transcripts(metadata, "dev" if split == "validation" else split)
+            print(f"{name:>12} corpus against {split:>10} references: {leakage_report(lines, reference)}")
+    print(f"Wrote corpus_cv.txt, corpus_train.txt and corpus_mix_w{a.train_weight}.txt in {out}")
+
+
+if __name__ == "__main__":
+    main()
