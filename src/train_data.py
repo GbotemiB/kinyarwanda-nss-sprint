@@ -12,9 +12,9 @@ from make_sample import decode_audio
 SR = 16000
 VOCAB_CHARS = set("abcdefghijklmnopqrstuvwxyz' ")  # the characters the model can output
 SPLIT_FILES = {"train": "data/train-*.parquet", "validation": "data/validation-*.parquet",
-               "test": "data/test-*.parquet"}
+               "test": "data/test-*.parquet", "extra": "data/extra-*.parquet"}  # extra: only for personalisation
 SMOKE_FILES = {"train": "data/train-00000-of-00012.parquet", "validation": "data/validation-*.parquet",
-               "test": "data/test-00000-of-00002.parquet"}
+               "test": "data/test-00000-of-00002.parquet", "extra": "data/extra-00000-of-00002.parquet"}
 
 
 def clean_label(text):
@@ -56,6 +56,11 @@ def load_split(split, smoke=False, max_clips=None):
     if max_clips:
         ds = ds.select(range(min(max_clips, len(ds))))
     return ds
+
+
+def filter_speaker(ds, speaker):
+    """The rows of one speaker (speaker IDs have trailing spaces in places)."""
+    return ds.filter(lambda s: s.strip() == speaker, input_columns="speaker_id")
 
 
 class SpeechDataset(torch.utils.data.Dataset):
