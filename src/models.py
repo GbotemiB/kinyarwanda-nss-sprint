@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 from huggingface_hub import hf_hub_download
 
+import config
+
 SR = 16000
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -41,6 +43,16 @@ MODELS = {
     "w2vbert-ky-ft-3ep-int8": {
         "family": "hf_w2vbert",
         "repo": str(ROOT / "runs" / "w2vbert-ky-ft-3ep" / "int8"),  # saved int8 model, made by src/export_int8.py (git-ignored)
+        "files": [],
+    },
+    "nemo-conformer-ctc-rw": {
+        "family": "nemo_ctc",
+        "repo": "nvidia/stt_rw_conformer_ctc_large",  # NeMo Conformer-CTC, about 120M parameters, 2,000 h of Kinyarwanda (zero-shot)
+        "files": [],
+    },
+    "nemo-ctc-ft": {
+        "family": "nemo_ctc",
+        "repo": str(config.RUNS_DIR / "nemo-ctc-ft" / "best.nemo"),  # our fine-tuned copy, made by src/finetune_nemo.py
         "files": [],
     },
     "w2vbert-ky-qint8": {
@@ -338,8 +350,48 @@ class HfWhisper:
         return texts
 
 
+def texts_from_nemo_output(out):
+    """The transcripts from what NeMo's transcribe() returned: a list of strings, a list of hypotheses (with .text),
+    or a tuple whose first item is one of those (the return type differs between NeMo versions)."""
+    if isinstance(out, tuple):
+        out = out[0]
+    return [str(getattr(item, "text", item)).strip() for item in out]
+
+
+class NemoCtc:
+    """A NeMo Conformer-CTC model with BPE tokens. `repo` is a Hugging Face name or a local .nemo file.
+    Needs the nemo_toolkit package (Linux, see notebooks/colab_nemo_ctc.ipynb). Runs on the GPU if there is one."""
+
+    def __init__(self, paths, num_threads, device):
+        import nemo.collections.asr as nemo_asr
+        import torch
+
+        self.device = "cuda" if torch.cuda.is_available() and device in (None, "cuda") else "cpu"  # NeMo has no MPS support
+        torch.set_num_threads(num_threads)
+        repo, cls = paths["repo"], nemo_asr.models.EncDecCTCModelBPE
+        model = cls.restore_from(repo, map_location="cpu") if repo.endswith(".nemo") else cls.from_pretrained(repo, map_location="cpu")
+        self.model = model.to(self.device).eval()
+
+    def size_mb(self):
+        return round(sum(p.numel() * p.element_size() for p in self.model.parameters()) / 1e6)
+
+    def transcribe(self, arrays):
+        import tempfile
+
+        import soundfile as sf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            files = []
+            for i, a in enumerate(arrays):
+                path = Path(tmp) / f"{i}.wav"
+                sf.write(path, np.asarray(a, dtype=np.float32), SR)
+                files.append(str(path))
+            out = self.model.transcribe(files, batch_size=len(files))  # the first argument is a list of wav files in every NeMo version
+        return texts_from_nemo_output(out)
+
+
 FAMILIES = {"sherpa_omnilingual": SherpaOmnilingual, "onnx_w2vbert": OnnxW2vBert, "hf_w2vbert": HfW2vBert,
-            "hf_whisper": HfWhisper}
+            "hf_whisper": HfWhisper, "nemo_ctc": NemoCtc}
 
 
 def download(name):

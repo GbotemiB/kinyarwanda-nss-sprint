@@ -45,7 +45,7 @@ def test_registry_entries_are_complete():
     for name, spec in models.MODELS.items():
         assert spec["family"] in models.FAMILIES, name
         assert spec["repo"] and isinstance(spec["files"], list), name
-        if spec["family"] not in {"hf_w2vbert", "hf_whisper"}:  # the PyTorch model uses from_pretrained, so it lists no files
+        if spec["family"] not in {"hf_w2vbert", "hf_whisper", "nemo_ctc"}:  # the PyTorch model uses from_pretrained, so it lists no files
             assert spec["files"], name
 
 
@@ -64,6 +64,25 @@ def test_saved_int8_file_is_found_only_when_it_exists(tmp_path):
 def test_saved_int8_registry_entry_uses_the_int8_folder_and_no_quantize_flag():
     spec = models.MODELS["w2vbert-ky-ft-3ep-int8"]
     assert spec["repo"].endswith("runs/w2vbert-ky-ft-3ep/int8") and "quantize" not in spec
+
+
+def test_nemo_registry_entries_use_the_nemo_family():
+    assert models.MODELS["nemo-conformer-ctc-rw"]["repo"] == "nvidia/stt_rw_conformer_ctc_large"
+    assert models.MODELS["nemo-ctc-ft"]["repo"].endswith("nemo-ctc-ft/best.nemo")
+    assert all(models.MODELS[n]["family"] == "nemo_ctc" and models.MODELS[n]["files"] == []
+               for n in ("nemo-conformer-ctc-rw", "nemo-ctc-ft"))
+    assert models.FAMILIES["nemo_ctc"] is models.NemoCtc
+
+
+def test_texts_from_nemo_output_handles_every_return_type():
+    class Hyp:
+        def __init__(self, text):
+            self.text = text
+
+    assert models.texts_from_nemo_output([" mu muhanda ", "ni byiza"]) == ["mu muhanda", "ni byiza"]
+    assert models.texts_from_nemo_output([Hyp("a b"), Hyp(" c ")]) == ["a b", "c"]
+    assert models.texts_from_nemo_output((["x y"], ["other", "candidates"])) == ["x y"]  # tuple: best texts first
+    assert models.texts_from_nemo_output([]) == []
 
 
 def test_w2vbert_blank_matches_vocab_file_convention():

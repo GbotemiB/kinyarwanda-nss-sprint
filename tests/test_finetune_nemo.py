@@ -1,0 +1,61 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+import finetune_nemo as fn
+
+
+def test_defaults_match_the_plan():
+    a = fn.parse_args([])
+    assert a.run_name == "nemo-ctc-ft" and a.pretrained == "nvidia/stt_rw_conformer_ctc_large"
+    assert a.batch * a.accum == 16 and a.lr == 5e-5 and a.epochs == 10 and a.wandb is False
+
+
+def test_check_manifests_names_the_missing_files_and_the_command(tmp_path):
+    (tmp_path / "train.json").write_text("{}\n")
+    with pytest.raises(AssertionError, match="validation.json") as err:
+        fn.check_manifests(tmp_path)
+    assert "make_nemo_manifests.py" in str(err.value)
+
+
+def test_check_manifests_returns_both_paths(tmp_path):
+    for name in ("train", "validation"):
+        (tmp_path / f"{name}.json").write_text("{}\n")
+    assert set(fn.check_manifests(tmp_path)) == {"train", "validation"}
+
+
+def test_manifest_hours_adds_the_durations(tmp_path):
+    path = tmp_path / "m.json"
+    path.write_text("\n".join(json.dumps({"audio_filepath": "a", "duration": d, "text": "x"}) for d in (1800, 1800)) + "\n")
+    assert fn.manifest_hours(path) == (1.0, 2)
+
+
+def test_train_and_validation_configs_differ_only_in_shuffling(tmp_path):
+    a = fn.parse_args(["--batch", "4", "--workers", "2", "--max_duration", "25"])
+    train, val = fn.train_ds_config(a, tmp_path / "t.json"), fn.val_ds_config(a, tmp_path / "v.json")
+    assert train["shuffle"] is True and val["shuffle"] is False
+    assert train["batch_size"] == 4 and train["max_duration"] == 25 and train["sample_rate"] == 16000
+    assert train["manifest_filepath"].endswith("t.json") and val["manifest_filepath"].endswith("v.json")
+    assert {k for k in train if train[k] != val[k]} == {"shuffle", "manifest_filepath"}
+
+
+def test_optim_config_uses_adamw_with_cosine_schedule_and_warmup():
+    cfg = fn.optim_config(fn.parse_args(["--lr", "1e-4", "--warmup_ratio", "0.2"]))
+    assert cfg["name"] == "adamw" and cfg["lr"] == 1e-4
+    assert cfg["sched"]["name"] == "CosineAnnealing" and cfg["sched"]["warmup_ratio"] == 0.2
+
+
+def test_trainer_kwargs_use_mixed_precision_only_on_a_gpu():
+    a = fn.parse_args(["--epochs", "3", "--accum", "2"])
+    gpu, cpu = fn.trainer_kwargs(a, cuda=True), fn.trainer_kwargs(a, cuda=False)
+    assert gpu["accelerator"] == "gpu" and gpu["precision"] == "16-mixed"
+    assert cpu["accelerator"] == "cpu" and cpu["precision"] == 32
+    assert gpu["max_epochs"] == 3 and gpu["accumulate_grad_batches"] == 2 and "val_check_interval" not in gpu
+
+
+def test_validation_interval_is_only_set_when_asked_for():
+    assert fn.trainer_kwargs(fn.parse_args(["--val_check_steps", "200"]), True)["val_check_interval"] == 200
