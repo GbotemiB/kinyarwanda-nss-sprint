@@ -213,7 +213,7 @@ Done: data analysis; `ky_nss` baseline; zero-shot for w2v-BERT, Omnilingual 300M
 Next (in order):
 1. **Zero-shot comparison script** for all candidate models (section 5), same scoring; 20 clips per model on the Mac first, then the full test set (small models on the laptop GPU, large ones in Colab).
 2. ~~Re-run the baseline with the loop fix; diagnose the 38% gap.~~ Done (section 6).
-3. **CPU speed tests** on the Mac (full threads and limited threads) for every model, including int8 versions.
+3. **CPU speed tests** on the Mac (full threads and limited threads) for every model, including int8 versions. Done on 5 Nov 2026 for the models that run on the Mac (table in section 15). Not done: Whisper large (6.2 GB), and the ONNX int8 w2v-BERT (no CPU kernel on the Mac, try Windows or Colab).
 4. Fine-tune the best 1–2 small models on train (dev for checkpoint selection). Optional: KenLM language model for CTC spelling.
 5. Phrase-match accuracy (closest-prompt matching on test).
 6. Silence trimming with voice activity detection (VAD): effect on loops and speed.
@@ -283,3 +283,15 @@ kinyarwanda-nss-sprint/
 - **Tracking:** `--wandb` logs numbers only (no transcripts, predictions or audio) to the private wandb project `kinyarwanda-nss-sprint`. The run name is the wandb run id, so every experiment needs a new `--run_name`. Keys (`WANDB_API_KEY`, `HF_TOKEN`) live in `.env` or Colab and Kaggle Secrets, never in the repo.
 - **Notebooks:** `notebooks/colab_finetune.ipynb`, `notebooks/kaggle_finetune.ipynb` (interactive, with smoke tests), `notebooks/kaggle_finetune_unattended.ipynb` (commit run that stops by itself, has a `SMOKE` switch), `notebooks/colab_kaggle_zero_shot.ipynb`.
 - **Longer run (4 to 5 Nov 2026, Kaggle, wandb run and Hub repo `w2vbert-ky-ft-3ep`):** the name says 3 epochs, but the setting was `--epochs 5` with early stopping (patience 4, evaluation every 250 steps). Best dev WER was at step 1,250 (41.3%, epoch 1.7). The next four evaluations did not improve (42.8 to 44.2%), so it stopped at step 2,250 after 5.7 h. Test (best checkpoint): WER 41.2%, CER 12.2%, per-utterance 42.8%, 0 loops (CDLI-style: 38.7 / 11.7 / 40.7). The gain over the 1-epoch runs is about 1 point (CER 0.3). Dev WER moves by about 1.5 points between evaluations and the test set has 9 speakers, so treat gains of this size with care.
+- **CPU speed and memory (5 Nov 2026, Apple M1 Pro, 10 clips of 15 s on average from `data/sample/ky`, `results/cpu_benchmark.csv`).** Real-time factor (RTF) is decode time divided by audio time, below 1 is faster than real time. The 2-thread rows are a rough stand-in for a budget laptop, the M1 Pro is faster than that.
+
+| Model | Weights | s per clip, 10 threads / 2 threads | RTF, 10 / 2 | Peak RAM | Test accuracy (CDLI-style pooled / per-utt WER, loop-fixed) |
+|---|---|---|---|---|---|
+| w2v-BERT fp32 (same cost for our fine-tuned model) | 2.3 GB | 6.7 / 8.9 | 0.55 / 0.65 | 3.4 GB | 38.7 / 40.6 (fine-tuned), 46.4 / 51.2 (zero-shot) |
+| w2v-BERT, PyTorch dynamic int8 | 0.8 GB | 4.9 / 8.4 | 0.35 / 0.64 | 4.5 to 5.1 GB | zero-shot only: about the same as fp32 on 50 clips. Fine-tuned model not checked |
+| Whisper small (CDLI) | 0.97 GB | 1.6 / 2.9 | 0.11 / 0.19 | 1.8 GB | 47.6 / 45.2 |
+| Omnilingual 300M int8 (sherpa-onnx) | 0.37 GB | 2.2 / 2.2 | 0.16 / 0.17 | 1.2 to 1.3 GB | zero-shot only: 79.6% WER on 50 text clips, not comparable |
+
+  - Everything is faster than real time on this Mac, even with 2 threads. w2v-BERT is the slowest (about 9 s for a 15 s clip at 2 threads), so free mode on long clips would feel slow on cheap hardware. Time grows with clip length for the CTC models, while Whisper pads every clip to 30 s (about 1.6 s per clip at any length).
+  - Dynamic int8 on w2v-BERT helps only with many threads (1.4 times faster at 10, almost nothing at 2) and raises peak RAM, because the fp32 model is loaded first. It is not a good deal as it stands.
+  - Trade-off: w2v-BERT is about 9 pooled WER points better than Whisper small at 3 to 4 times the CPU time. Omnilingual 300M int8 is the smallest and about as fast as Whisper small, but has not been fine-tuned. The open question is whether a small CTC model can reach w2v-BERT accuracy after fine-tuning.
