@@ -7,3 +7,5 @@ w2vbert-ky-qint8,10,10,152.6,9.8,812,4.89,5.373,0.352,4.46,Apple M1 Pro
 w2vbert-ky-qint8,2,10,152.6,12.4,812,8.389,9.832,0.644,5.08,Apple M1 Pro
 whisper-small-cdli,10,10,152.6,5.1,,1.596,1.598,0.105,1.82,Apple M1 Pro
 whisper-small-cdli,2,10,152.6,4.0,,2.865,2.887,0.189,1.8,Apple M1 Pro
+w2vbert-ky-ft-3ep-int8,10,10,152.6,4.1,812,4.955,5.599,0.367,2.95,Apple M1 Pro
+w2vbert-ky-ft-3ep-int8,2,10,152.6,4.2,812,8.896,10.595,0.694,2.24,Apple M1 Pro

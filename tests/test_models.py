@@ -55,6 +55,17 @@ def test_long_run_models_share_one_local_folder_and_only_one_is_quantized():
     assert "quantize" not in fp32 and int8["quantize"] is True
 
 
+def test_saved_int8_file_is_found_only_when_it_exists(tmp_path):
+    assert models.saved_int8_file(tmp_path) is None
+    (tmp_path / models.INT8_FILE).write_bytes(b"x")
+    assert models.saved_int8_file(tmp_path) == tmp_path / models.INT8_FILE
+
+
+def test_saved_int8_registry_entry_uses_the_int8_folder_and_no_quantize_flag():
+    spec = models.MODELS["w2vbert-ky-ft-3ep-int8"]
+    assert spec["repo"].endswith("runs/w2vbert-ky-ft-3ep/int8") and "quantize" not in spec
+
+
 def test_w2vbert_blank_matches_vocab_file_convention():
     assert models.OnnxW2vBert.BLANK == 29
 

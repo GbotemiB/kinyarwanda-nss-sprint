@@ -38,6 +38,11 @@ MODELS = {
         "files": [],
         "quantize": True,  # PyTorch dynamic int8 on the Linear layers, CPU only
     },
+    "w2vbert-ky-ft-3ep-int8": {
+        "family": "hf_w2vbert",
+        "repo": str(ROOT / "runs" / "w2vbert-ky-ft-3ep" / "int8"),  # saved int8 model, made by src/export_int8.py (git-ignored)
+        "files": [],
+    },
     "w2vbert-ky-qint8": {
         "family": "hf_w2vbert",
         "repo": "badrex/w2v-bert-2.0-kinyarwanda-asr",
@@ -150,14 +155,89 @@ class OnnxW2vBert:
         return texts
 
 
-def quantize_linear_int8(model):
-    """Dynamic int8 quantisation of the Linear layers (weights int8, activations quantised on the fly)."""
+INT8_FILE = "model_int8.pt"  # the int8 weights (plain tensors) saved by src/export_int8.py, next to config.json
+
+
+def saved_int8_file(folder):
+    """Path of the saved int8 model in `folder`, or None if there is none."""
+    path = Path(folder) / INT8_FILE
+    return path if path.exists() else None
+
+
+def use_quantized_engine():
+    """Pick the int8 kernels for this CPU: qnnpack on ARM, fbgemm on x86. Must be set before int8 layers are built or loaded."""
     import platform
 
     import torch
-    from torch.ao.quantization import quantize_dynamic
 
     torch.backends.quantized.engine = "qnnpack" if platform.machine() in {"arm64", "aarch64"} else "fbgemm"
+
+
+def int8_state_dict(model):
+    """The weights of an int8 model as plain tensors only: for every quantised Linear layer the int8 values, the weight
+    scale, the weight zero point and the bias, plus all other tensors as they are (the layers' own scale and zero_point
+    entries stay under their own names, the layer needs them when it is loaded). Plain tensors keep the file free of code and of
+    quantisation objects, so it loads with weights_only=True in any import order."""
+    from torch.ao.nn.quantized.dynamic import Linear as QuantizedLinear
+
+    import torch
+
+    state = {k: v for k, v in model.state_dict().items() if "_packed_params" not in k}
+    for name, module in model.named_modules():
+        if isinstance(module, QuantizedLinear):
+            weight, bias = module._weight_bias()
+            state[f"{name}.int8_weight"] = weight.int_repr()
+            state[f"{name}.weight_scale"] = torch.tensor(weight.q_scale(), dtype=torch.float32)
+            state[f"{name}.weight_zero_point"] = torch.tensor(weight.q_zero_point(), dtype=torch.int64)
+            if bias is not None:
+                state[f"{name}.bias"] = bias.detach()
+    return state
+
+
+def load_int8_model(folder):
+    """Build the model from folder/config.json on the meta device (no memory), swap every Linear layer for an int8 layer
+    and fill them from the saved int8 weights. The fp32 weights are never built, so peak memory stays near the int8
+    size. The file is read with weights_only=True, so no code is read from it."""
+    import torch
+    from torch.ao.nn.quantized.dynamic import Linear as QuantizedLinear
+    from transformers import AutoConfig, AutoModelForCTC
+
+    use_quantized_engine()
+    with torch.device("meta"):
+        model = AutoModelForCTC.from_config(AutoConfig.from_pretrained(folder)).eval()
+    for parent in list(model.modules()):
+        for name, child in list(parent.named_children()):
+            if isinstance(child, torch.nn.Linear):
+                setattr(parent, name, QuantizedLinear(child.in_features, child.out_features,
+                                                      bias_=child.bias is not None, dtype=torch.qint8))
+    state = torch.load(saved_int8_file(folder), map_location="cpu", weights_only=True)
+    for name, module in model.named_modules():
+        if isinstance(module, QuantizedLinear):
+            scale, zero_point = float(state.pop(f"{name}.weight_scale")), int(state.pop(f"{name}.weight_zero_point"))
+            # (int8 - zero point) * scale gives back exactly the quantised weight when it is quantised again
+            weight = torch.quantize_per_tensor((state.pop(f"{name}.int8_weight").float() - zero_point) * scale,
+                                               scale, zero_point, torch.qint8)
+            module.set_weight_bias(weight, state.pop(f"{name}.bias") if f"{name}.bias" in state else None)
+            module.scale, module.zero_point = float(state.pop(f"{name}.scale")), int(state.pop(f"{name}.zero_point"))
+    for key, tensor in state.items():  # everything left is a plain parameter or buffer: assign it by name
+        owner, _, attr = key.rpartition(".")
+        module = model.get_submodule(owner)
+        if attr in module._parameters:
+            module._parameters[attr] = torch.nn.Parameter(tensor, requires_grad=False)
+        else:
+            assert attr in module._buffers, f"unexpected tensor in the int8 file: {key}"
+            module._buffers[attr] = tensor
+    on_meta = [n for n, t in [*model.named_parameters(), *model.named_buffers()] if t.device.type == "meta"]
+    assert not on_meta, f"tensors without weights after loading: {on_meta[:5]}"
+    return model.eval()
+
+
+def quantize_linear_int8(model):
+    """Dynamic int8 quantisation of the Linear layers (weights int8, activations quantised on the fly)."""
+    import torch
+    from torch.ao.quantization import quantize_dynamic
+
+    use_quantized_engine()
     return quantize_dynamic(model, {torch.nn.Linear}, dtype=torch.qint8)
 
 
@@ -188,12 +268,16 @@ class HfW2vBert:
 
         self.torch = torch
         quantize = "quantize" in paths and paths["quantize"]
-        self.device = "cpu" if quantize else (device or config.get_device())  # int8 kernels are CPU only
+        saved = saved_int8_file(paths["repo"])
+        self.device = "cpu" if (quantize or saved) else (device or config.get_device())  # int8 kernels are CPU only
         torch.set_num_threads(num_threads)
         self.processor = AutoProcessor.from_pretrained(paths["repo"])
-        model = AutoModelForCTC.from_pretrained(paths["repo"]).eval()
-        if quantize:
-            model = quantize_linear_int8(model)
+        if saved:  # a saved int8 model loads directly, the fp32 model is never built (lower peak memory)
+            model = load_int8_model(paths["repo"])
+        else:
+            model = AutoModelForCTC.from_pretrained(paths["repo"]).eval()
+            if quantize:
+                model = quantize_linear_int8(model)
         self.model = model.to(self.device)
 
     def size_mb(self):
