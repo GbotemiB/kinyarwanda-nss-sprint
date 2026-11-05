@@ -40,3 +40,37 @@ def test_model_size_mb_uses_size_mb_when_present_and_is_empty_otherwise():
 
     assert cb.model_size_mb(WithSize()) == 123
     assert cb.model_size_mb(object()) == ""
+
+
+def test_run_one_loads_the_given_weights_and_writes_the_label(tmp_path, monkeypatch):
+    import numpy as np
+    import soundfile as sf
+
+    sf.write(tmp_path / "a.wav", np.zeros(16000, dtype="float32"), 16000)
+    pd.DataFrame({"file": ["a.wav"]}).to_csv(tmp_path / "sample.csv", index=False)
+    seen = {}
+
+    class FakeModel:
+        def transcribe(self, arrays):
+            return [""]
+
+    def fake_load(name, num_threads, device, repo):
+        seen.update(name=name, repo=repo, threads=num_threads, device=device)
+        return FakeModel()
+
+    monkeypatch.setattr(cb, "sample_dir", lambda language: tmp_path)
+    monkeypatch.setattr(cb.models, "load_model", fake_load)
+    monkeypatch.setattr(cb, "run_clips", lambda model, arrays: [("", 0.5) for _ in arrays])
+    monkeypatch.setattr(cb, "OUT_CSV", tmp_path / "out.csv")
+    cb.run_one("nemo-ctc-ft", 2, 1, weights="/x/best.nemo", label="nemo-ctc-lr1e-4")
+    assert seen == {"name": "nemo-ctc-ft", "repo": "/x/best.nemo", "threads": 2, "device": "cpu"}
+    row = pd.read_csv(tmp_path / "out.csv").iloc[0]
+    assert row["model"] == "nemo-ctc-lr1e-4" and row["threads"] == 2 and row["median_s_per_clip"] == 0.5
+
+
+def test_weights_and_label_must_be_given_together():
+    import subprocess
+
+    src = Path(__file__).resolve().parent.parent / "src" / "cpu_benchmark.py"
+    done = subprocess.run([sys.executable, str(src), "w2vbert-ky", "--weights", "x"], capture_output=True, text=True)
+    assert done.returncode == 2 and "--weights and --label go together" in done.stderr

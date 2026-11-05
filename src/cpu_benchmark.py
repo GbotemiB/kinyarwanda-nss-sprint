@@ -2,6 +2,7 @@
 # Each thread count runs in its own process, because peak memory is a per-process maximum.
 # The Mac is faster than budget hardware, so also run with few threads (2) to get closer to a low-cost device.
 # Usage: pixi run python src/cpu_benchmark.py <model name> [--threads 10 2] [--clips 10]
+#        Weights of a variant run: add --weights <path or Hugging Face name> --label <name for the CSV row>
 import argparse
 import os
 import statistics
@@ -47,19 +48,19 @@ def append_row(path, row):
     pd.DataFrame([row], columns=COLUMNS).to_csv(path, mode="a", header=not path.exists(), index=False)
 
 
-def run_one(name, threads, n_clips):
+def run_one(name, threads, n_clips, weights=None, label=None):
     directory = sample_dir("ky")
     files = list(pd.read_csv(directory / "sample.csv")["file"])[:n_clips]
     arrays = [sf.read(directory / f, dtype="float32")[0] for f in files]
     audio_s = [len(a) / 16000 for a in arrays]
 
     t0 = time.time()
-    model = models.load_model(name, num_threads=threads, device="cpu")
+    model = models.load_model(name, num_threads=threads, device="cpu", repo=weights)
     load_s = time.time() - t0
     model.transcribe([arrays[0]])  # warm-up, not timed
     seconds = [s for _, s in run_clips(model, arrays)]
 
-    row = {"model": name, "threads": threads, "clips": len(arrays), "audio_s": round(sum(audio_s), 1),
+    row = {"model": label or name, "threads": threads, "clips": len(arrays), "audio_s": round(sum(audio_s), 1),
            "load_s": round(load_s, 1), "model_mb": model_size_mb(model), **summarise(seconds, audio_s), "peak_rss_gb": round(peak_rss_gb(), 2),
            "cpu": cpu_name()}
     append_row(OUT_CSV, row)
@@ -71,10 +72,14 @@ if __name__ == "__main__":
     ap.add_argument("model", choices=sorted(models.MODELS))
     ap.add_argument("--threads", type=int, nargs="+", default=[os.cpu_count(), 2])
     ap.add_argument("--clips", type=int, default=10)
+    ap.add_argument("--weights", default=None, help="use these weights (a local path or Hugging Face name) instead of the registry entry's")
+    ap.add_argument("--label", default=None, help="name for the CSV row (needed with --weights, so rows do not mix)")
     a = ap.parse_args()
+    if bool(a.weights) != bool(a.label):
+        ap.error("--weights and --label go together")
     if len(a.threads) == 1:
-        run_one(a.model, a.threads[0], a.clips)
+        run_one(a.model, a.threads[0], a.clips, a.weights, a.label)
     else:  # one fresh process per thread count
         for t in a.threads:
-            subprocess.run([sys.executable, __file__, a.model, "--threads", str(t), "--clips", str(a.clips)],
-                           check=True)
+            extra = ["--weights", a.weights, "--label", a.label] if a.weights else []
+            subprocess.run([sys.executable, __file__, a.model, "--threads", str(t), "--clips", str(a.clips), *extra], check=True)
