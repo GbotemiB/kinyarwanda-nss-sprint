@@ -128,7 +128,7 @@ def _(BRANCH, REPO, WORK, os, sh, tokens_ready):
 
 
 @app.cell
-def _(WORK, metadata, repo_dir, sh, sys):
+def _(MODEL_TYPE, WORK, metadata, repo_dir, sh, sys):
     assert repo_dir.exists()
     # Hold the installed torch builds fixed: a pip install that swaps torch could drop Blackwell (compute capability 12.0) support.
     _pins = []
@@ -141,18 +141,34 @@ def _(WORK, metadata, repo_dir, sh, sys):
     constraints.write_text("\n".join(_pins) + "\n")
     print("holding fixed:", _pins)
     sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "Cython", "packaging", "nemo_toolkit[asr]"])
+    if MODEL_TYPE == "rnnt":
+        # The RNN-T loss compiles GPU kernels with numba, which needs libnvvm (CUDA 13 here). molab has no CUDA toolkit, so the first
+        # training step failed with "libNVVM cannot be found". The cu13 extra of numba-cuda brings the library as pip packages.
+        sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "numba-cuda[cu13]"])
     sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "transformers>=4.45", "datasets>=3.0", "accelerate",
         "huggingface_hub", "jiwer", "pandas", "soundfile", "python-dotenv", "wandb"])
     return (constraints,)
 
 
 @app.cell
-def _(constraints, repo_dir, sh, sys):
+def _(MODEL_TYPE, constraints, os, repo_dir, sh, sys):
     assert constraints.exists()
     sh([sys.executable, "-c", "import nemo, torch; import nemo.collections.asr; assert torch.cuda.is_available(), 'no GPU'; "
         "x = torch.randn(1024, 1024, device='cuda'); assert torch.isfinite(x @ x).all(); "
         "print('nemo', nemo.__version__, '| torch', torch.__version__, '|', torch.cuda.device_count(), 'x', torch.cuda.get_device_name(0))"],
        cwd=str(repo_dir))
+    if MODEL_TYPE == "rnnt":
+        # Fail now, in seconds, if the RNN-T loss cannot run (before the data export and the training).
+        try:
+            sh([sys.executable, "src/check_rnnt_loss.py"], cwd=str(repo_dir))
+        except RuntimeError:
+            # Plan B: point numba at the libnvvm and libdevice files that the pip packages brought, then check again.
+            _found = dict(line.split("=", 1) for line in
+                          os.popen(f"{sys.executable} {repo_dir}/src/check_rnnt_loss.py --find").read().split("\n") if "=" in line)
+            print("check failed, trying with", _found)
+            assert _found, "no libnvvm found in the Python packages: use Kaggle or Colab for the RNN-T run"
+            os.environ.update(_found)
+            sh([sys.executable, "src/check_rnnt_loss.py"], cwd=str(repo_dir))
     gpu_ready = True
     return (gpu_ready,)
 
