@@ -8,6 +8,7 @@
 #        Quick check: --smoke --cpu --epochs 1 --batch 1 --accum 1 --workers 0 --n_adapt 4 --max_eval_clips 4
 import argparse
 import random
+import tempfile
 import time
 from pathlib import Path
 
@@ -192,7 +193,7 @@ def main(a):
         layerdrop=0.0, hidden_dropout=0.0, attention_dropout=0.0, feat_proj_dropout=0.0)
     base_state = {k: v.detach().clone() for k, v in model.state_dict().items()}  # every speaker starts from these
     fp16 = torch.cuda.is_available() and not a.cpu
-    targs = build_training_args(a, out_dir / "tmp", fp16)
+    targs = build_training_args(a, tempfile.mkdtemp(prefix="personalise_"), fp16)  # scratch folder, nothing is saved
 
     rows = []
     for speaker in speakers:
