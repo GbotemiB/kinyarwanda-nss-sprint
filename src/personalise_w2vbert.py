@@ -5,7 +5,7 @@
 # Results (all CDLI-style scores, with the plain-text predictions) go to results/personalise/<run name>/.
 # Usage: python src/personalise_w2vbert.py --run_name pers-dev-a --eval_split dev [--speakers RW001 RW005]
 #        [--mode full|top] [--top_layers 4] [--n_adapt 50] [--epochs 5] [--lr 1e-5]
-#        Quick check: --smoke --cpu --epochs 1 --batch 1 --accum 1 --workers 0 --n_adapt 4 --max_eval_clips 4 --speakers RW001
+#        Quick check: --smoke --cpu --epochs 1 --batch 1 --accum 1 --workers 0 --n_adapt 4 --max_eval_clips 4
 import argparse
 import random
 import time
@@ -47,7 +47,7 @@ def parse_args(argv=None):
     ap.add_argument("--warmup", type=float, default=0.1, help="share of steps used for warm-up")
     ap.add_argument("--mask_time_prob", type=float, default=0.05, help="SpecAugment time masking")
     ap.add_argument("--workers", type=int, default=2)
-    ap.add_argument("--max_eval_clips", type=int, default=None)
+    ap.add_argument("--max_eval_clips", type=int, default=None, help="score only this many clips per speaker (quick checks)")
     ap.add_argument("--smoke", action="store_true", help="read one shard per split (small download)")
     ap.add_argument("--cpu", action="store_true")
     ap.add_argument("--no_resume", action="store_true", help="redo speakers that already have result files")
@@ -174,7 +174,7 @@ def main(a):
     out_dir.mkdir(parents=True, exist_ok=True)
 
     extra = train_data.load_split("extra", smoke=a.smoke)
-    eval_ds = train_data.load_split(SPLIT_NAMES[a.eval_split], smoke=a.smoke, max_clips=a.max_eval_clips)
+    eval_ds = train_data.load_split(SPLIT_NAMES[a.eval_split], smoke=a.smoke)
     extra_speakers = {s.strip() for s in extra["speaker_id"]}
     eval_speakers = {s.strip() for s in eval_ds["speaker_id"]}
     speakers = a.speakers or sorted(extra_speakers & eval_speakers)
@@ -207,6 +207,8 @@ def main(a):
             n_used = len(ex) if a.n_adapt is None else min(a.n_adapt, len(ex))
             ex = ex.select(adaptation_indices(len(ex), a.n_adapt, a.seed))
             ev = train_data.filter_speaker(eval_ds, speaker)
+            if a.max_eval_clips:  # for quick checks: the first clips of this speaker
+                ev = ev.select(range(min(a.max_eval_clips, len(ev))))
             model.load_state_dict(base_state)  # back to the base weights
             trained = freeze_for_mode(model, a.mode, a.top_layers)
             print(f"{speaker}: adapting on {len(ex)} extra clips ({trained} trainable tensors), scoring {len(ev)} {a.eval_split} clips")

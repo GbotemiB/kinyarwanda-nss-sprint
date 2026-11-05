@@ -288,10 +288,10 @@ kinyarwanda-nss-sprint/
 | Model | Weights | s per clip, 10 threads / 2 threads | RTF, 10 / 2 | Peak RAM | Test accuracy (CDLI-style pooled / per-utt WER, loop-fixed) |
 |---|---|---|---|---|---|
 | w2v-BERT fp32 (same cost for our fine-tuned model) | 2.3 GB | 6.7 / 8.9 | 0.55 / 0.65 | 3.4 GB | 38.7 / 40.6 (fine-tuned), 46.4 / 51.2 (zero-shot) |
-| w2v-BERT, PyTorch dynamic int8 | 0.8 GB | 4.9 / 8.4 | 0.35 / 0.64 | 4.5 to 5.1 GB | zero-shot only: about the same as fp32 on 50 clips. Fine-tuned model not checked |
+| w2v-BERT, PyTorch dynamic int8 | 0.8 GB | 4.9 / 8.4 | 0.35 / 0.64 | 4.5 to 5.1 GB | fine-tuned model, 200 stratified test clips: pooled 35.6 against 35.0 for fp32 (+0.5, 95% interval -0.3 to 1.3), CER +0.4, per-utterance +0.1 |
 | Whisper small (CDLI) | 0.97 GB | 1.6 / 2.9 | 0.11 / 0.19 | 1.8 GB | 47.6 / 45.2 |
 | Omnilingual 300M int8 (sherpa-onnx) | 0.37 GB | 2.2 / 2.2 | 0.16 / 0.17 | 1.2 to 1.3 GB | zero-shot only: 79.6% WER on 50 text clips, not comparable |
 
   - Everything is faster than real time on this Mac, even with 2 threads. w2v-BERT is the slowest (about 9 s for a 15 s clip at 2 threads), so free mode on long clips would feel slow on cheap hardware. Time grows with clip length for the CTC models, while Whisper pads every clip to 30 s (about 1.6 s per clip at any length).
-  - Dynamic int8 on w2v-BERT helps only with many threads (1.4 times faster at 10, almost nothing at 2) and raises peak RAM, because the fp32 model is loaded first. It is not a good deal as it stands.
+  - Dynamic int8 on w2v-BERT cuts the weights by 65% (2.3 GB to 0.8 GB) with no clear accuracy loss (checked on the fine-tuned model, 200 clips, paired: 54% of clips have identical text, int8 is worse on 28 clips and better on 19). It is only faster with many threads (1.4 times at 10 threads, almost nothing at 2), and peak RAM is higher at load because the fp32 model is loaded first. A saved int8 model that loads directly could fix the RAM, this is not done yet.
   - Trade-off: w2v-BERT is about 9 pooled WER points better than Whisper small at 3 to 4 times the CPU time. Omnilingual 300M int8 is the smallest and about as fast as Whisper small, but has not been fine-tuned. The open question is whether a small CTC model can reach w2v-BERT accuracy after fine-tuning.
