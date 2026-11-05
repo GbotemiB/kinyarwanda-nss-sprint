@@ -104,5 +104,6 @@ def test_freeze_bn_callback_keeps_batch_norm_layers_in_eval_mode_and_leaves_othe
     assert torch.equal(model[1].running_mean, before)
 
 
-def test_freeze_bn_is_off_by_default():
-    assert fn.parse_args([]).freeze_bn is False and fn.parse_args(["--freeze_bn"]).freeze_bn is True
+def test_freeze_bn_is_on_by_default_and_can_be_turned_off():
+    assert fn.parse_args([]).freeze_bn is True and fn.parse_args(["--freeze_bn"]).freeze_bn is True
+    assert fn.parse_args(["--no-freeze_bn"]).freeze_bn is False

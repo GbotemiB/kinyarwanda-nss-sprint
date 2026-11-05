@@ -34,8 +34,9 @@ def parse_args(argv=None):
     ap.add_argument("--max_duration", type=float, default=30.0, help="longer clips are skipped")
     ap.add_argument("--patience", type=int, default=3, help="stop after this many validations with no gain")
     ap.add_argument("--val_check_steps", type=int, default=None, help="validate every this many batches (default: every epoch)")
-    ap.add_argument("--freeze_bn", action="store_true",
-                    help="keep the batch-norm statistics of the pretrained model fixed (they are noisy with small batches)")
+    ap.add_argument("--freeze_bn", action=argparse.BooleanOptionalAction, default=True,
+                    help="keep the batch-norm statistics of the pretrained model fixed (default on: with small batches they got "
+                         "overwritten and validation WER doubled in 16 steps). Use --no-freeze_bn to turn it off")
     ap.add_argument("--skip_baseline", action="store_true", help="do not measure the validation WER of the pretrained model first")
     ap.add_argument("--cpu", action="store_true")
     ap.add_argument("--wandb", action="store_true", help="log numbers only to Weights and Biases (needs WANDB_API_KEY)")
