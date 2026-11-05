@@ -93,13 +93,15 @@ def main():
     (out / "corpus_cv.txt").write_text("\n".join(cv) + "\n", encoding="utf-8")
     (out / "corpus_train.txt").write_text("\n".join(train) + "\n", encoding="utf-8")
     (out / f"corpus_mix_w{a.train_weight}.txt").write_text("\n".join(mix(cv, train, a.train_weight)) + "\n", encoding="utf-8")
+    # Dev transcripts (cleaned) for comparing language models by perplexity. The test transcripts are not written anywhere on purpose.
+    (out / "dev_refs.txt").write_text("\n".join(split_transcripts(metadata, "dev")) + "\n", encoding="utf-8")
     print(f"Common Voice: {len(cv)} unique sentences, {sum(len(line.split()) for line in cv)} words, vocabulary {len(vocabulary(cv))}")
     print(f"Train transcripts: {len(train)} lines, {sum(len(line.split()) for line in train)} words, vocabulary {len(vocabulary(train))}")
     for name, lines in (("Common Voice", cv), ("train", train), ("both", cv + train)):
         for split in ("validation", "test"):
             reference = split_transcripts(metadata, "dev" if split == "validation" else split)
             print(f"{name:>12} corpus against {split:>10} references: {leakage_report(lines, reference)}")
-    print(f"Wrote corpus_cv.txt, corpus_train.txt and corpus_mix_w{a.train_weight}.txt in {out}")
+    print(f"Wrote corpus_cv.txt, corpus_train.txt, corpus_mix_w{a.train_weight}.txt and dev_refs.txt in {out}")
 
 
 if __name__ == "__main__":
