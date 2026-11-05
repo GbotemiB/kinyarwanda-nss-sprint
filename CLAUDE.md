@@ -155,7 +155,7 @@ Lessons:
 
 - Per-speaker per-utterance WER matches the cards within 0.01 on average (large 0.009). **One exception:** speaker RW013 is about 0.06 higher than the card for both models. Its references are spelled syllable by syllable (`ha ri i ki ra ro`), so word-spacing errors dominate. CDLI may have scored a different transcript version. Ask in the sprint.
 - The committed `results/zero_shot/whisper-small-cdli.csv` used a 200-token limit (raw pooled 62.6 in the summary). With 444 tokens it is 83.1. The large model CSV used 444 tokens.
-- Decoding the large model took 25 min on a Colab T4 (fp16, one clip at a time).
+- Decoding the large model took 25 min on a Colab T4 (fp16, one clip at a time, median 0.94 s per clip, peak GPU memory 3.44 GB). The 11 GB figure in the baseline table above is for batch 16.
 
 **Comparison under CDLI scoring (loop-fixed text, so loops do not dominate):**
 
@@ -164,9 +164,10 @@ Lessons:
 | CDLI large | 1.55B | 39.9 | 38.4 | 13.7 | 17 fixed |
 | CDLI small | 0.24B | 47.6 | 45.2 | 17.5 | 17 fixed |
 | w2v-BERT, zero-shot | 0.6B | 46.4 | 51.2 | 14.6 | 0 |
-| **w2v-BERT, fine-tuned 1 epoch** | 0.6B | **39.8** | **42.2** | **12.0** | 0 |
+| w2v-BERT, fine-tuned 1 epoch | 0.6B | 39.8 | 42.2 | 12.0 | 0 |
+| **w2v-BERT, fine-tuned longer (best checkpoint, step 1,250 of a 5-epoch setting)** | 0.6B | **38.7** | **40.7** | **11.7** | 0 |
 
-The fine-tuned w2v-BERT ties CDLI large on pooled WER and beats it on CER, but is 3.8 points worse on per-utterance WER, at about 40% of the size and with no loops. It beats CDLI small on all three metrics but is 2.5 times larger. (The w2v-BERT `_cdli` numbers were computed from its per-clip CSV, they are not yet columns in the summary table.)
+With the longer run, the fine-tuned w2v-BERT beats CDLI large on pooled WER (38.7 against 39.9) and on CER (11.7 against 13.7), and is 2.3 points worse on per-utterance WER (40.7 against 38.4), at about 40% of the size and with no loops. With 1 epoch it was 3.8 points worse. It beats CDLI small on all three metrics but is 2.5 times larger. All rows are in `results/zero_shot_summary.csv`.
 
 ## 7. Problem statement (final)
 
@@ -281,3 +282,4 @@ kinyarwanda-nss-sprint/
 - **Fine-tuning w2v-BERT (3 to 5 Nov 2026):** `src/finetune_w2vbert.py` (train split only, dev for checkpoint choice, verbatim targets, test scored once at the end with `--eval_test`; never uses `extra`). Colab, 1 epoch: test WER 42.3%, CER 12.5%, per-utterance 44.4%, 0 loops (zero-shot 49.7 / 15.2 / 53.8), 3 h 45 min on one T4. Kaggle 2 x T4 (`torchrun`, effective batch 16 kept), 1 epoch: 42.8 / 12.8 / 44.6, 1 h 45 min. The two runs agree within noise. Severity (speaker-averaged per-utterance WER, 3 speakers each, do not over-read): mild 40.9, moderate 40.5, severe 51.0 (Colab run). Checkpoints go to a private Hugging Face repo with `--hub_model_id` and can resume in a new session with `--fetch_only`. Peak memory 13.8 GB per GPU at batch 2 per GPU (batch 4 can run out of memory on a T4).
 - **Tracking:** `--wandb` logs numbers only (no transcripts, predictions or audio) to the private wandb project `kinyarwanda-nss-sprint`. The run name is the wandb run id, so every experiment needs a new `--run_name`. Keys (`WANDB_API_KEY`, `HF_TOKEN`) live in `.env` or Colab and Kaggle Secrets, never in the repo.
 - **Notebooks:** `notebooks/colab_finetune.ipynb`, `notebooks/kaggle_finetune.ipynb` (interactive, with smoke tests), `notebooks/kaggle_finetune_unattended.ipynb` (commit run that stops by itself, has a `SMOKE` switch), `notebooks/colab_kaggle_zero_shot.ipynb`.
+- **Longer run (4 to 5 Nov 2026, Kaggle, wandb run and Hub repo `w2vbert-ky-ft-3ep`):** the name says 3 epochs, but the setting was `--epochs 5` with early stopping (patience 4, evaluation every 250 steps). Best dev WER was at step 1,250 (41.3%, epoch 1.7). The next four evaluations did not improve (42.8 to 44.2%), so it stopped at step 2,250 after 5.7 h. Test (best checkpoint): WER 41.2%, CER 12.2%, per-utterance 42.8%, 0 loops (CDLI-style: 38.7 / 11.7 / 40.7). The gain over the 1-epoch runs is about 1 point (CER 0.3). Dev WER moves by about 1.5 points between evaluations and the test set has 9 speakers, so treat gains of this size with care.
