@@ -7,8 +7,11 @@
 # Writes runs/<run name>/best.nemo and summary.json. Never trains on `extra`.
 # Usage: python src/finetune_nemo.py --run_name nemo-ctc-ft --manifests /content/nemo_data [--epochs 10] [--wandb]
 #        Quick check: --max_steps 20 --epochs 1 --batch 4 --accum 1 --workers 2
+#        Two GPUs (Kaggle T4 x2): add --gpus 2 and halve --accum (the effective batch is batch x accum x gpus). Lightning starts
+#        the second process by running this script again, so everything that prints or writes is done on the main process only.
 import argparse
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -30,7 +33,8 @@ def parse_args(argv=None):
     ap.add_argument("--warmup_ratio", type=float, default=0.1)
     ap.add_argument("--weight_decay", type=float, default=1e-3)
     ap.add_argument("--batch", type=int, default=8, help="clips per step on the GPU")
-    ap.add_argument("--accum", type=int, default=2, help="gradient accumulation (effective batch = batch x accum)")
+    ap.add_argument("--accum", type=int, default=2, help="gradient accumulation (effective batch = batch x accum x gpus)")
+    ap.add_argument("--gpus", type=int, default=1, help="number of GPUs (more than 1 uses DDP, one process per GPU)")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--max_duration", type=float, default=30.0, help="longer clips are skipped")
     ap.add_argument("--patience", type=int, default=3, help="stop after this many validations with no gain")
@@ -80,11 +84,31 @@ def optim_config(a):
             "sched": {"name": "CosineAnnealing", "warmup_ratio": a.warmup_ratio, "min_lr": 1e-6}}
 
 
+def effective_batch(a):
+    """Clips per optimiser step: every GPU sees `batch` clips per batch and gradients are summed over `accum` batches."""
+    return a.batch * a.accum * a.gpus
+
+
+def check_gpus(a, available):
+    """Fail before any model is loaded if more GPUs are asked for than the machine has."""
+    assert a.gpus >= 1, "--gpus must be at least 1"
+    assert a.gpus <= available, f"--gpus {a.gpus} asked for, but only {available} GPU(s) are visible"
+
+
+def is_main_process():
+    """False in the extra processes that Lightning starts for DDP (it sets LOCAL_RANK for them), true otherwise. Used before
+    the Trainer exists, where trainer.is_global_zero is not available."""
+    return "LOCAL_RANK" not in os.environ or int(os.environ["LOCAL_RANK"]) == 0
+
+
 def trainer_kwargs(a, cuda):
     """Arguments for the Lightning Trainer (callbacks and logger are added in main)."""
     kwargs = {"accelerator": "gpu" if cuda else "cpu", "devices": 1, "max_epochs": a.epochs, "max_steps": a.max_steps,
               "precision": "16-mixed" if cuda else 32, "accumulate_grad_batches": a.accum, "gradient_clip_val": 1.0,
               "log_every_n_steps": 25, "num_sanity_val_steps": 0, "enable_progress_bar": a.progress_bar}
+    if cuda and a.gpus > 1:
+        kwargs["devices"] = a.gpus
+        kwargs["strategy"] = "ddp"
     if a.val_check_steps:
         kwargs["val_check_interval"] = a.val_check_steps
     return kwargs
@@ -114,13 +138,13 @@ def progress_callback(pl, every=200):
     class PrintProgress(pl.Callback):
         def on_validation_end(self, trainer, pl_module):
             metrics = trainer.callback_metrics
-            if not trainer.sanity_checking and "val_wer" in metrics:
+            if trainer.is_global_zero and not trainer.sanity_checking and "val_wer" in metrics:
                 loss = f"{float(metrics['val_loss']):.2f}" if "val_loss" in metrics else "n/a"
                 print(f"[validation] epoch {trainer.current_epoch} step {trainer.global_step}: "
                       f"val_wer {float(metrics['val_wer']):.4f} val_loss {loss}", flush=True)
 
         def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
-            if batch_idx % every == 0:
+            if trainer.is_global_zero and batch_idx % every == 0:
                 metrics = trainer.callback_metrics
                 loss = f"{float(metrics['train_loss']):.3f}" if "train_loss" in metrics else "n/a"
                 print(f"[train] epoch {trainer.current_epoch} batch {batch_idx} step {trainer.global_step}: loss {loss}", flush=True)
@@ -189,11 +213,14 @@ def main(a):
     manifests = check_manifests(a.manifests)
     pl = import_lightning()
     cuda = torch.cuda.is_available() and not a.cpu
+    if cuda:
+        check_gpus(a, torch.cuda.device_count())
     run_dir = config.RUNS_DIR / a.run_name
     run_dir.mkdir(parents=True, exist_ok=True)
     hours, clips = manifest_hours(manifests["train"])
-    print(f"Run {a.run_name}: train {clips} clips, {hours:.1f} h | validation {manifest_hours(manifests['validation'])[1]} clips | "
-          f"cuda {cuda} | effective batch {a.batch * a.accum}")
+    if is_main_process():
+        print(f"Run {a.run_name}: train {clips} clips, {hours:.1f} h | validation {manifest_hours(manifests['validation'])[1]} clips | "
+              f"cuda {cuda} | gpus {a.gpus if cuda else 0} | effective batch {effective_batch(a)}", flush=True)
 
     model = load_pretrained(a.pretrained)
     if hasattr(model, "wer"):
@@ -221,10 +248,13 @@ def main(a):
     baseline_wer = None
     if not a.skip_baseline:  # the pretrained model on the validation split, so the fine-tuning gain can be read
         baseline_wer = baseline_wer_from(trainer.validate(model))
-        print(f"Validation WER of the pretrained model, before any training: {baseline_wer}")
+        if trainer.is_global_zero:
+            print(f"Validation WER of the pretrained model, before any training: {baseline_wer}")
     t0 = time.time()
     trainer.fit(model)
     minutes = (time.time() - t0) / 60
+    if not trainer.is_global_zero:  # the other DDP processes are done: only the main one writes best.nemo and summary.json
+        return
 
     best_path = checkpoint.best_model_path
     if best_path:  # the best validation WER, not the last epoch

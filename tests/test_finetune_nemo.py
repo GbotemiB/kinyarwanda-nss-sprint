@@ -121,7 +121,7 @@ def test_progress_callback_prints_validations_and_skips_the_sanity_check(capsys)
 
     cb = fn.progress_callback(types.SimpleNamespace(Callback=object), every=100)
     trainer = types.SimpleNamespace(callback_metrics={"val_wer": 0.5, "val_loss": 12.0, "train_loss": 1.25},
-                                    current_epoch=1, global_step=240, sanity_checking=False)
+                                    current_epoch=1, global_step=240, sanity_checking=False, is_global_zero=True)
     cb.on_validation_end(trainer, None)
     cb.on_train_batch_end(trainer, None, None, None, 200)
     cb.on_train_batch_end(trainer, None, None, None, 7)  # not a multiple of 100, prints nothing
@@ -136,3 +136,51 @@ def test_progress_bar_can_be_turned_off_and_export_mode_exists():
     assert fn.parse_args([]).progress_bar is True and fn.parse_args(["--no-progress_bar"]).progress_bar is False
     assert fn.trainer_kwargs(fn.parse_args(["--no-progress_bar"]), True)["enable_progress_bar"] is False
     assert fn.parse_args(["--export_best"]).export_best is True
+
+
+def test_one_gpu_is_the_default_and_leaves_the_trainer_without_a_strategy():
+    a = fn.parse_args([])
+    assert a.gpus == 1 and fn.effective_batch(a) == 16
+    kwargs = fn.trainer_kwargs(a, cuda=True)
+    assert kwargs["devices"] == 1 and "strategy" not in kwargs
+
+
+def test_two_gpus_use_ddp_and_halving_accum_keeps_the_effective_batch():
+    a = fn.parse_args(["--gpus", "2", "--batch", "8", "--accum", "1"])
+    assert fn.effective_batch(a) == 16
+    kwargs = fn.trainer_kwargs(a, cuda=True)
+    assert kwargs["devices"] == 2 and kwargs["strategy"] == "ddp" and kwargs["accumulate_grad_batches"] == 1
+    assert fn.effective_batch(fn.parse_args(["--gpus", "2"])) == 32  # forgetting to halve accum doubles the batch
+
+
+def test_gpus_are_ignored_without_cuda():
+    kwargs = fn.trainer_kwargs(fn.parse_args(["--gpus", "2"]), cuda=False)
+    assert kwargs["accelerator"] == "cpu" and kwargs["devices"] == 1 and "strategy" not in kwargs
+
+
+def test_check_gpus_rejects_more_gpus_than_visible_and_less_than_one():
+    fn.check_gpus(fn.parse_args(["--gpus", "2"]), available=2)
+    with pytest.raises(AssertionError, match="only 1 GPU"):
+        fn.check_gpus(fn.parse_args(["--gpus", "2"]), available=1)
+    with pytest.raises(AssertionError, match="at least 1"):
+        fn.check_gpus(fn.parse_args(["--gpus", "0"]), available=2)
+
+
+def test_is_main_process_follows_local_rank(monkeypatch):
+    monkeypatch.delenv("LOCAL_RANK", raising=False)
+    assert fn.is_main_process() is True
+    monkeypatch.setenv("LOCAL_RANK", "0")
+    assert fn.is_main_process() is True
+    monkeypatch.setenv("LOCAL_RANK", "1")
+    assert fn.is_main_process() is False
+
+
+def test_progress_callback_prints_nothing_on_the_other_ddp_processes(capsys):
+    import types
+
+    cb = fn.progress_callback(types.SimpleNamespace(Callback=object), every=100)
+    trainer = types.SimpleNamespace(callback_metrics={"val_wer": 0.5, "val_loss": 12.0, "train_loss": 1.25},
+                                    current_epoch=1, global_step=240, sanity_checking=False, is_global_zero=False)
+    cb.on_validation_end(trainer, None)
+    cb.on_train_batch_end(trainer, None, None, None, 200)
+    assert capsys.readouterr().out == ""
