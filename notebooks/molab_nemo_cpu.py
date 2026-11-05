@@ -1,6 +1,8 @@
-# CPU speed and memory of the fine-tuned NeMo model, on molab (the Mac cannot install NeMo). No GPU is used: the model runs on the CPU.
-# One button: clone, install NeMo (torch held fixed), download best.nemo from the private Hub repo, make the same 20-clip sample
-# as on the Mac, run src/cpu_benchmark.py with 10 and 2 threads, and upload the result rows to the Hub repo.
+# On molab (the Mac cannot install NeMo), two jobs with one NeMo install:
+#   1. Score the Kaggle run `nemo-ctc-ft` (lr 5e-5) on validation and test with the usual scoring, on the GPU. Its best.nemo is in the
+#      private Hub repo, but its result CSVs were never uploaded. The CSVs go to that Hub repo.
+#   2. CPU speed and memory of the molab run `nemo-ctc-lr1e-4` (no GPU is used): src/cpu_benchmark.py with 10 and 2 threads. The rows go to its Hub repo.
+# One button: clone, install NeMo (torch held fixed), download both best.nemo files, score, make the same 20-clip sample as on the Mac, benchmark.
 # Tokens go into masked boxes. They are not saved in this file and they are hidden from the printed output.
 # Caution: the molab CPU is a server CPU with 20 cores, faster than a budget laptop. Treat the 2-thread row as a rough stand-in only.
 import marimo
@@ -31,10 +33,11 @@ def _(Path, os, tempfile):
     REPO = "GbotemiB/kinyarwanda-nss-sprint"
     RUN = "nemo-ctc-lr1e-4"                   # the label of the rows in the CPU benchmark table
     HUB = "oluwagbotty/nemo-ctc-lr1e-4"      # private Hugging Face repo that holds best.nemo
+    SCORE_RUN, SCORE_HUB = "nemo-ctc-ft", "oluwagbotty/nemo-ctc-ft"   # the Kaggle run to score
     THREADS, CLIPS = ["10", "2"], "10"       # the same as the Mac benchmark
     _here = Path.cwd()
     WORK = (_here if os.access(_here, os.W_OK) else Path(tempfile.gettempdir())) / "work"
-    return BRANCH, CLIPS, HUB, REPO, RUN, THREADS, WORK
+    return BRANCH, CLIPS, HUB, REPO, RUN, SCORE_HUB, SCORE_RUN, THREADS, WORK
 
 
 @app.cell
@@ -65,11 +68,12 @@ def _(mo):
 
 
 @app.cell
-def _(HUB, RUN, gh_token, go, hf_token, mo):
+def _(HUB, RUN, SCORE_HUB, SCORE_RUN, gh_token, go, hf_token, mo):
     mo.vstack([
-        mo.md(f"## CPU benchmark of `{RUN}` on molab\n"
-              f"It downloads `best.nemo` from the private repo `{HUB}` and times it on the CPU with 10 and 2 threads (about 15 minutes, "
-              "most of it the NeMo install). No GPU is used.\n\nType both tokens, then press the button once. Progress prints in the console panel (edit mode)."),
+        mo.md(f"## molab: score `{SCORE_RUN}`, then CPU benchmark of `{RUN}`\n"
+              f"It scores `best.nemo` of `{SCORE_RUN}` (from `{SCORE_HUB}`) on validation and test on the GPU, then times `{RUN}` (from `{HUB}`) on the CPU "
+              "with 10 and 2 threads. About 35 minutes, most of it the NeMo install and the scoring.\n\n"
+              "Type both tokens, then press the button once. Progress prints in the console panel (edit mode)."),
         hf_token, gh_token, go,
     ])
     return
@@ -131,18 +135,40 @@ def _(constraints, repo_dir, sh, sys):
 
 
 @app.cell
-def _(HUB, WORK, nemo_ready):
+def _(HUB, SCORE_HUB, WORK, nemo_ready):
     assert nemo_ready
     from huggingface_hub import hf_hub_download
 
     weights = hf_hub_download(HUB, "best.nemo", local_dir=str(WORK / "weights"))
-    print("weights:", weights)
-    return (weights,)
+    score_weights = hf_hub_download(SCORE_HUB, "best.nemo", local_dir=str(WORK / "weights_score"))
+    print("weights:", weights, "| to score:", score_weights)
+    return score_weights, weights
 
 
 @app.cell
-def _(repo_dir, sh, sys, weights):
-    assert weights
+def _(SCORE_HUB, SCORE_RUN, repo_dir, score_weights, sh, sys):
+    from huggingface_hub import HfApi as _HfApi
+
+    # The usual scoring on the GPU: validation first, then the test split (all clips). Runs before the CPU benchmark, so the two do not compete.
+    for _split in ("validation", "test"):
+        sh([sys.executable, "src/zero_shot.py", "nemo-ctc-ft", "--weights", score_weights, "--label", SCORE_RUN, "--split", _split,
+            "--all", "--device", "cuda"], cwd=str(repo_dir))
+    _results = repo_dir / "results"
+    for _path in (_results / "zero_shot" / f"{SCORE_RUN}.csv", _results / "zero_shot" / "validation" / f"{SCORE_RUN}.csv"):
+        _HfApi().upload_file(path_or_fileobj=str(_path), path_in_repo=f"results/{_path.relative_to(_results)}", repo_id=SCORE_HUB)
+        print("uploaded", _path.relative_to(_results), "to", SCORE_HUB)
+    _lines = [l for l in (_results / "zero_shot_summary.csv").read_text().splitlines() if l.startswith(f"{SCORE_RUN},")]
+    _summary = _results / f"zero_shot_summary_{SCORE_RUN}.csv"
+    _summary.write_text("\n".join(_lines) + "\n")
+    _HfApi().upload_file(path_or_fileobj=str(_summary), path_in_repo=f"results/{_summary.name}", repo_id=SCORE_HUB)
+    print("\n".join(_lines))
+    scores_uploaded = True
+    return (scores_uploaded,)
+
+
+@app.cell
+def _(repo_dir, scores_uploaded, sh, sys, weights):
+    assert weights and scores_uploaded
     # The same sample as on the Mac: 20 clips from 5 test speakers, the benchmark times the first 10. Needs the CDLI dataset (HF_TOKEN).
     sh([sys.executable, "src/make_sample.py", "ky", "20", "4"], cwd=str(repo_dir))
     sample_ready = True
@@ -150,11 +176,11 @@ def _(repo_dir, sh, sys, weights):
 
 
 @app.cell
-def _(CLIPS, RUN, THREADS, os, repo_dir, sample_ready, sh, sys, weights):
+def _(CLIPS, RUN, THREADS, repo_dir, sample_ready, sh, sys, weights):
     assert sample_ready
-    # The GPU is hidden on purpose: this is a CPU measurement. Each thread count runs in its own process (peak memory is per process).
-    os.environ["CUDA_VISIBLE_DEVICES"] = ""
-    bench_seconds = sh([sys.executable, "src/cpu_benchmark.py", "nemo-ctc-ft", "--weights", weights, "--label", RUN,
+    # The GPU is hidden on purpose (for this command only): this is a CPU measurement. Each thread count runs in its own process
+    # (peak memory is per process).
+    bench_seconds = sh(["env", "CUDA_VISIBLE_DEVICES=", sys.executable, "src/cpu_benchmark.py", "nemo-ctc-ft", "--weights", weights, "--label", RUN,
                         "--threads", *THREADS, "--clips", CLIPS], cwd=str(repo_dir))
     return (bench_seconds,)
 
