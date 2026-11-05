@@ -49,6 +49,12 @@ def test_registry_entries_are_complete():
             assert spec["files"], name
 
 
+def test_long_run_models_share_one_local_folder_and_only_one_is_quantized():
+    fp32, int8 = models.MODELS["w2vbert-ky-ft-3ep"], models.MODELS["w2vbert-ky-ft-3ep-qint8"]
+    assert fp32["repo"] == int8["repo"] and fp32["repo"].endswith("runs/w2vbert-ky-ft-3ep/best")
+    assert "quantize" not in fp32 and int8["quantize"] is True
+
+
 def test_w2vbert_blank_matches_vocab_file_convention():
     assert models.OnnxW2vBert.BLANK == 29
 

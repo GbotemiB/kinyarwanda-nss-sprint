@@ -27,6 +27,17 @@ MODELS = {
         "repo": str(ROOT / "runs" / "w2vbert-ky-ft" / "best"),  # our fine-tuned copy, a local folder (git-ignored)
         "files": [],
     },
+    "w2vbert-ky-ft-3ep": {
+        "family": "hf_w2vbert",
+        "repo": str(ROOT / "runs" / "w2vbert-ky-ft-3ep" / "best"),  # long run, from the Hub repo oluwagbotty/w2vbert-ky-ft-3ep (git-ignored)
+        "files": [],
+    },
+    "w2vbert-ky-ft-3ep-qint8": {
+        "family": "hf_w2vbert",
+        "repo": str(ROOT / "runs" / "w2vbert-ky-ft-3ep" / "best"),
+        "files": [],
+        "quantize": True,  # PyTorch dynamic int8 on the Linear layers, CPU only
+    },
     "w2vbert-ky-qint8": {
         "family": "hf_w2vbert",
         "repo": "badrex/w2v-bert-2.0-kinyarwanda-asr",
