@@ -134,7 +134,7 @@ def _(WORK, metadata, repo_dir, sh, sys):
     sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "--no-deps", "pyctcdecode"])
     sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "pygtrie", "hypothesis", "jiwer", "soundfile", "python-dotenv",
         "pandas", "datasets", "huggingface_hub", "pyarrow", "transformers>=4.45"])
-    sh([sys.executable, "-c", "import numpy, pyctcdecode; print('numpy', numpy.__version__, '| pyctcdecode', pyctcdecode.__version__)"])
+    sh([sys.executable, "-c", "import numpy, pyctcdecode; from importlib import metadata; print('numpy', numpy.__version__, '| pyctcdecode', metadata.version('pyctcdecode'))"])
     return (constraints,)
 
 
