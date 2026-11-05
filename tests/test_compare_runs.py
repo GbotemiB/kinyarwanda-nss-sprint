@@ -105,6 +105,30 @@ def test_compare_reports_the_improvement_by_speaker_and_prompt_type(monkeypatch)
     assert set(r["by_prompt_type"].index) == {"text prompt", "picture prompt"}
     assert r["clips_better_worse"] == (4, 0)
     assert r["bootstrap"]["WER"]["change"] < 0
+    assert r["bootstrap_cdli_wer"]["change"] < 0
+    assert r["breakdown"].loc["word_del", "before"] == 75.0 and r["breakdown"].loc["word_del", "after"] == 37.5
+    assert r["deletions_by_length"].loc["(0, 8]", ("before", "word_del")] == 75.0
+
+
+def test_error_breakdown_splits_substitutions_deletions_and_insertions():
+    out = cr.error_breakdown(["a b c d", "e f"], ["a x c", "e f g"])
+    # 6 reference words: one substitution (b), one deletion (d), one insertion (g)
+    assert (out["word_sub"], out["word_del"], out["word_ins"]) == (16.7, 16.7, 16.7)
+    assert out["pred_per_ref_words"] == round(6 / 6, 3) and out["empty_predictions"] == 0
+
+
+def test_error_breakdown_counts_empty_predictions_and_a_short_output():
+    out = cr.error_breakdown(["a b c d", "e f"], ["", "e"])
+    assert out["empty_predictions"] == 1 and out["word_del"] == 83.3 and out["word_ins"] == 0
+    assert out["pred_per_ref_words"] == round(1 / 6, 3) and out["char_del"] > 0
+
+
+def test_deletions_by_length_groups_clips_into_buckets():
+    df = pd.DataFrame({"audio_length": [5.0, 6.0, 20.0], "ref": ["a b c d", "a b", "a b c d"], "pred": ["a b", "a b", ""]})
+    out = cr.deletions_by_length(df, "ref", "pred")
+    assert out.loc["(0, 8]", "clips"] == 2 and out.loc["(0, 8]", "word_del"] == 33.3   # 2 of 6 words deleted
+    assert out.loc["(15, 22]", "word_del"] == 100.0
+    assert "(8, 15]" not in out.index   # empty buckets are left out
 
 
 def test_validation_trajectory_prints_each_evaluation(tmp_path, capsys):

@@ -57,6 +57,28 @@ def bootstrap_change(speakers, base_err, base_len, tuned_err, tuned_len, n_boot=
             "high": round(np.percentile(deltas, 97.5), 1), "share_better": round((deltas < 0).mean() * 100, 1)}
 
 
+def error_breakdown(refs, hyps):
+    """How the errors split, as percent of the reference length: substitutions, deletions and insertions, for words and for characters.
+    Also the predicted words per reference word (below 1 means the model writes less than was said) and the number of empty predictions."""
+    refs, hyps = list(refs), list(hyps)
+    words, chars = jiwer.process_words(refs, hyps), jiwer.process_characters(refs, hyps)
+    n_words, n_chars = sum(len(r.split()) for r in refs), sum(len(r) for r in refs)
+    pct = lambda count, total: round(100 * count / total, 1)
+    return {"word_sub": pct(words.substitutions, n_words), "word_del": pct(words.deletions, n_words), "word_ins": pct(words.insertions, n_words),
+            "char_sub": pct(chars.substitutions, n_chars), "char_del": pct(chars.deletions, n_chars), "char_ins": pct(chars.insertions, n_chars),
+            "pred_per_ref_words": round(sum(len(h.split()) for h in hyps) / n_words, 3), "empty_predictions": sum(h.strip() == "" for h in hyps)}
+
+
+def deletions_by_length(df, ref_col, pred_col, edges=(0, 8, 15, 22, 31)):
+    """Word deletions (percent of reference words) per clip length bucket in seconds. Needs the column audio_length."""
+    buckets = pd.cut(df["audio_length"], list(edges))
+    rows = {}
+    for bucket, g in df.groupby(buckets, observed=True):
+        n_words = sum(len(r.split()) for r in g[ref_col])
+        rows[str(bucket)] = {"clips": len(g), "word_del": round(100 * jiwer.process_words(list(g[ref_col]), list(g[pred_col])).deletions / n_words, 1)}
+    return pd.DataFrame(rows).T
+
+
 def per_speaker(base, tuned):
     """WER per speaker before and after (percent), and the change. Frames must be prepared and aligned."""
     rows = []
@@ -85,9 +107,18 @@ def compare(base, tuned, n_boot=2000):
         be, bl = clip_errors(b[ref_col], b["pred_n"], level)
         te, tl = clip_errors(t[ref_col], t["pred_n"], level)
         boot["WER" if level == "word" else "CER"] = bootstrap_change(b["speaker_id"], be, bl, te, tl, n_boot)
+    # The same change under the CDLI-style normaliser (the numbers we compare with CDLI), and where the errors come from.
+    be, bl = clip_errors(b["ref_c"], b["pred_c"], "word")
+    te, tl = clip_errors(t["ref_c"], t["pred_c"], "word")
+    boot_cdli = bootstrap_change(b["speaker_id"], be, bl, te, tl, n_boot)
+    breakdown = pd.DataFrame({"before": error_breakdown(b["ref_c"], b["pred_c"]), "after": error_breakdown(t["ref_c"], t["pred_c"])})
+    by_length = None
+    if "audio_length" in b:
+        by_length = pd.concat({"before": deletions_by_length(b, "ref_c", "pred_c"), "after": deletions_by_length(t, "ref_c", "pred_c")}, axis=1)
     better = (t["utt_wer"] < b["utt_wer"]).sum(), (t["utt_wer"] > b["utt_wer"]).sum()
     return {"overall": overall, "by_prompt_type": kinds, "by_severity": severity,
-            "per_speaker": per_speaker(b, t), "bootstrap": boot, "clips_better_worse": better, "n": len(b)}
+            "per_speaker": per_speaker(b, t), "bootstrap": boot, "bootstrap_cdli_wer": boot_cdli, "breakdown": breakdown,
+            "deletions_by_length": by_length, "clips_better_worse": better, "n": len(b)}
 
 
 def print_validation_trajectory(summary_path, baseline_summary_csv, baseline_model):
@@ -121,6 +152,11 @@ def main(a):
     for k, v in r["bootstrap"].items():
         print(f"{k} change (tuned minus baseline): {v['change']:+.1f} points, 95% interval {v['low']:+.1f} to {v['high']:+.1f}, "
               f"tuned better in {v['share_better']}% of resamples (speakers resampled, then clips)")
+    v = r["bootstrap_cdli_wer"]
+    print(f"WER change with the CDLI-style normaliser: {v['change']:+.1f} points, 95% interval {v['low']:+.1f} to {v['high']:+.1f}")
+    print(f"\nError breakdown, CDLI-style (percent of reference words or characters):\n{r['breakdown'].to_string()}")
+    if r["deletions_by_length"] is not None:
+        print(f"\nWord deletions by clip length in seconds:\n{r['deletions_by_length'].to_string()}")
     out = config.RESULTS_DIR / "compare"
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{a.label}_per_speaker.csv"
