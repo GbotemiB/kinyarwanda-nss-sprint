@@ -106,8 +106,10 @@ def _(BRANCH, REPO, WORK, os, sh, tokens_ready):
 @app.cell
 def _(repo_dir, sh, sys):
     assert repo_dir.exists()
-    # Python packages for the corpus script (it reads the dataset metadata and writes the text files).
-    sh([sys.executable, "-m", "pip", "install", "-q", "huggingface_hub", "pandas", "python-dotenv"])
+    # Python packages for the corpus script (it reads the dataset metadata and writes the text files). It imports train_data for the text
+    # cleaning, and that imports make_sample, which needs soundfile, and torch (preinstalled on molab). The check names a missing module at once.
+    sh([sys.executable, "-m", "pip", "install", "-q", "huggingface_hub", "pandas", "numpy", "soundfile", "python-dotenv"])
+    sh([sys.executable, "-c", "import torch, soundfile, numpy, pandas, dotenv, huggingface_hub; print('imports ok, torch', torch.__version__)"])
     packages_ready = True
     return (packages_ready,)
 
