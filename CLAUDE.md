@@ -1,7 +1,7 @@
 # CLAUDE.md — Kinyarwanda Stuttering ASR (Rwanda Innovation Sprint)
 
 This file gives Claude Code the full project context. Read it at the start of every session.
-Last updated: 24 October 2026 (before switching to Claude Code).
+Last updated: 5 November 2026 (CDLI numbers reproduced, fine-tuning on Colab and Kaggle, wandb tracking).
 
 ---
 
@@ -43,7 +43,7 @@ Sprint contacts (from slides): Katrin Tomanek (k.tomanek@ucl.ac.uk), Elizabeth (
 |---|---|---|
 | **MacBook Pro M1 Pro, 32 GB** | Daily development with Claude Code; testing any model on small samples; **CPU speed tests** for the cost table | PyTorch uses the M1 GPU via MPS. Set `PYTORCH_ENABLE_MPS_FALLBACK=1`. fairseq2 / Omnilingual ASR supports Apple Silicon. NeMo may be awkward to install; if so, use the Windows laptop. M1 Pro is faster than budget hardware: also time with limited CPU threads (e.g. `torch.set_num_threads(2)`). Do not run Whisper large-v3 on the full test set here. |
 | **Windows laptop, NVIDIA RTX 3060 (about 4 GB GPU memory — confirm with `nvidia-smi`; laptop 3060s are often 6 GB)** | Zero-shot tests of small models; fine-tuning the smallest models | Use **WSL2 + Ubuntu** (fairseq2 does not support Windows natively; NeMo is Linux-first). Install the NVIDIA driver on Windows only. Keep project and HF cache inside Ubuntu (`~/`), not `/mnt/c`. Needs 20–30 GB free disk. Keep plugged in, high-performance mode. |
-| **Google Colab (free T4, 16 GB)** | Whisper large-v3 runs; fine-tuning models of 300M+ parameters | Claude Code cannot drive Colab directly. Workflow: Claude Code writes and tests scripts on the Mac → Emmanuel commits and pushes → clone and run in Colab → bring results CSV back. Save results and HF cache to Google Drive (sessions disconnect). Kaggle notebooks are a similar free option. |
+| **Google Colab (free T4, 16 GB)** | Whisper large-v3 runs; fine-tuning models of 300M+ parameters | Claude Code cannot drive Colab directly. Workflow: Claude Code writes and tests scripts on the Mac → Emmanuel commits and pushes → clone and run in Colab → bring results CSV back. Save results and HF cache to Google Drive (sessions disconnect). Kaggle (2 x T4, 12 h sessions) is used for fine-tuning with `torchrun`: `notebooks/kaggle_finetune_unattended.ipynb` (start it with Save Version, Save & Run All, so it stops by itself). Keep the Hugging Face cache on the local disk, not on Drive: a model downloaded to Drive came out corrupted. |
 | **Modal GPU (promised by organisers, not yet received)** | All heavy jobs once available | Modal jobs launch from a local Python script, so Claude Code on the Mac can run them directly. |
 
 What fits on about 4 GB: zero-shot NeMo Conformer (120M), Omnilingual CTC 300M, Whisper small, w2v-BERT 2.0 (600M, fp16, small batches), probably Whisper large-v3-turbo (batch 1–2). Fine-tuning NeMo Conformer; maybe Whisper small (decoder frozen, gradient checkpointing, 8-bit optimiser). Anything else → Colab/Modal. Whisper large-v3 zero-shot → Colab.
@@ -87,7 +87,7 @@ Files: `data/{train,validation,test,extra}-*.parquet`, `metadata.csv` (14 column
 
 ### Baseline (reference, not for deployment)
 CDLI Whisper large-v3 (about 1.5B parameters):
-- `ky_nss` = `cdli/whisper-large-v3_finetuned_kinyarwanda_nonstandard_speech_v1.0` (CDLI reports 57% → 38% WER).
+- `ky_nss` = `cdli/whisper-large-v3_finetuned_kinyarwanda_nonstandard_speech_v1.0` (the same repo was renamed `..._rwandan_kinyarwanda_...`, same weights). CDLI reports 57% → 38% **per-utterance averaged WER**. Its pooled WER is 72%. See "Evaluation method" below.
 - `ky_ss` = `cdli/whisper-large-v3_finetuned_kinyarwanda_standard_speech_v1.0` (about 17% on Afrivoice).
 - Decode with **`language="sw"`** (from the model's own config).
 
@@ -102,7 +102,7 @@ CTC (connectionist temporal classification) models decode in one parallel pass, 
 | 2 | **NVIDIA NeMo Conformer-CTC Large (Kinyarwanda)** `stt_rw_conformer_ctc_large` | ~120M | No (CTC) | ~2,000 h Common Voice; 18.22% WER / 5.45% CER on its test set. Smallest serious option. Licence CC-BY-4.0 (checked on Hugging Face) |
 | 3 | **Omnilingual ASR CTC** (Meta) | 300M / 1B | No (CTC) | 1,600+ languages incl. Kinyarwanda; Apache 2.0; fairseq2 |
 | 4 | **Whisper large-v3 Kinyarwanda** `leophill/whisper-large-v3-sn-kinyarwanda` (3rd place Kaggle Track A) | ~1.5B | Yes | Config shows 32 encoder and 32 decoder layers (full large-v3, 6.2 GB fp32), not turbo. Apache-2.0 |
-| 5 | **Whisper small**, CDLI two-stage recipe | ~0.2B | Yes | Stage 1 typical Kinyarwanda, stage 2 stuttered speech (encoder + output layer, decoder frozen, SpecAugment) |
+| 5 | **Whisper small**, CDLI two-stage recipe | ~0.2B | Yes | CDLI released it: `cdli/whisper-small_finetuned_rwandan_kinyarwanda_nonstandard_speech_v1.0` (registered as `whisper-small-cdli`, 0.97 GB). Stage 1 typical Kinyarwanda, stage 2 stuttered speech. The model card says **all parameters** were fine-tuned (not a frozen decoder). Card: pooled WER 83%, per-utterance 45%. We reproduced both (section 6) |
 | 6 | Simba-S (UBC-NLP, EMNLP 2025), MMS-1B-all | varies | check | Multilingual African; quick zero-shot only |
 | ref | Sunbird Whisper large-v3 Kinyarwanda (1st place Kaggle Tracks B & C) | 1.5B | Yes | Strong comparison; too big to deploy |
 | ref | mbazaNLP Coqui STT (`mbazaNLP/kinyarwanda-coqui-stt-model`) | tiny | No | 2022 TF Lite; "smallest possible" reference |
@@ -114,7 +114,8 @@ Kinyarwanda Whisper models (#4, ref) can replace stage 1 of the CDLI recipe: fin
 Model-card error rates are on typical speech, not stuttering — our zero-shot test decides.
 
 ### Evaluation method (match CDLI)
-- Test split; greedy decoding (`num_beams=1`, `do_sample=False`); Whisper `BasicTextNormalizer` for every model.
+- Test split; greedy decoding (`num_beams=1`, `do_sample=False`); Whisper `BasicTextNormalizer` for every model. Whisper models decode up to **444 new tokens** (the Whisper default of 448 minus the prompt). A lower limit hides the cost of loops in the pooled WER.
+- **CDLI-style normaliser** (from their model cards): first unify apostrophe glyphs, remove the elision apostrophe and join the tokens (`n'abantu` becomes `nabantu`), then apply `BasicTextNormalizer`. 45% of test references have an apostrophe. In `src/scoring.py` the columns ending in `_cdli` use it. **Compare with CDLI numbers only through the `_cdli` columns**, and use the plain greedy text (`raw_*`) to match their decoding. Always say whether a percentage is pooled or per-utterance.
 - Report **standard (pooled) WER, CER, per-utterance averaged WER** (cap 1.0; severity groups averaged per speaker first), **loop count**, model size, peak memory, time per clip on GPU **and CPU**.
 - Loop check: compression ratio of the output text > 2.4 (caught all 17 baseline loops, no false alarms).
 
@@ -141,7 +142,31 @@ Lessons:
 2. **Spelling and word-splitting differences** inflate WER ("uyumunsi" vs "uyu munsi"; reference typos). Always report CER.
 3. Written repetitions in references barely matter; the difficulty is in the audio.
 4. Severity groups have only 3 speakers each — no severity conclusions.
-5. **Could not match CDLI's 38%.** Likely: different metric (check model card / per-speaker table), fp16 and batching (test fp32, batch 1 on the 17 loop clips + 100 random), or different model version (send the 17 loop clips through the hosted API). Ruled out: language, normaliser, 30 s rule, token limit. Ask Katrin; send our per-speaker table.
+5. **CDLI's 38% is explained (4 to 5 Nov 2026).** It is the per-utterance averaged WER, scored with the CDLI-style normaliser (section 5). The old baseline above is correct under the plain normaliser (per-utterance 44.5% now). The apostrophe step is worth about 6 points for the large model. The pooled gap (our 61.3% against their 72%) came from our lower token limit: 17 loop clips decode up to 444 tokens. fp16, batching and the model version do not matter. See the reproduction table below.
+
+### Reproduction of the CDLI model cards (test, 1,169 clips)
+
+| Model and decoding | Pooled WER | Per-utterance WER |
+|---|---|---|
+| CDLI large, model card | 72 | 38 |
+| CDLI large, ours (Colab T4, fp16, one clip at a time, plain greedy, 444 tokens, `_cdli` scoring) | 72.8 | 38.7 |
+| CDLI small, model card | 83 | 45 |
+| CDLI small, ours (Mac GPU, fp32, same settings) | 83.1 | 45.6 |
+
+- Per-speaker per-utterance WER matches the cards within 0.01 on average (large 0.009). **One exception:** speaker RW013 is about 0.06 higher than the card for both models. Its references are spelled syllable by syllable (`ha ri i ki ra ro`), so word-spacing errors dominate. CDLI may have scored a different transcript version. Ask in the sprint.
+- The committed `results/zero_shot/whisper-small-cdli.csv` used a 200-token limit (raw pooled 62.6 in the summary). With 444 tokens it is 83.1. The large model CSV used 444 tokens.
+- Decoding the large model took 25 min on a Colab T4 (fp16, one clip at a time).
+
+**Comparison under CDLI scoring (loop-fixed text, so loops do not dominate):**
+
+| Model | Size | Pooled WER | Per-utterance WER | CER | Loops |
+|---|---|---|---|---|---|
+| CDLI large | 1.55B | 39.9 | 38.4 | 13.7 | 17 fixed |
+| CDLI small | 0.24B | 47.6 | 45.2 | 17.5 | 17 fixed |
+| w2v-BERT, zero-shot | 0.6B | 46.4 | 51.2 | 14.6 | 0 |
+| **w2v-BERT, fine-tuned 1 epoch** | 0.6B | **39.8** | **42.2** | **12.0** | 0 |
+
+The fine-tuned w2v-BERT ties CDLI large on pooled WER and beats it on CER, but is 3.8 points worse on per-utterance WER, at about 40% of the size and with no loops. It beats CDLI small on all three metrics but is 2.5 times larger. (The w2v-BERT `_cdli` numbers were computed from its per-clip CSV, they are not yet columns in the summary table.)
 
 ## 7. Problem statement (final)
 
@@ -182,11 +207,11 @@ Still to record: how many people gave feedback and how it was collected.
 
 ## 10. Research plan
 
-Done: data analysis; `ky_nss` baseline.
+Done: data analysis; `ky_nss` baseline; zero-shot for w2v-BERT, Omnilingual 300M (50 clips) and both CDLI Whisper models; 38% gap explained; w2v-BERT 1-epoch fine-tune (twice, Colab and Kaggle, test WER 42.3 and 42.8, CER 12.5 and 12.8 under the plain normaliser).
 
 Next (in order):
 1. **Zero-shot comparison script** for all candidate models (section 5), same scoring; 20 clips per model on the Mac first, then the full test set (small models on the laptop GPU, large ones in Colab).
-2. Re-run the baseline with the loop fix; diagnose the 38% gap.
+2. ~~Re-run the baseline with the loop fix; diagnose the 38% gap.~~ Done (section 6).
 3. **CPU speed tests** on the Mac (full threads and limited threads) for every model, including int8 versions.
 4. Fine-tune the best 1–2 small models on train (dev for checkpoint selection). Optional: KenLM language model for CTC spelling.
 5. Phrase-match accuracy (closest-prompt matching on test).
@@ -247,9 +272,12 @@ kinyarwanda-nss-sprint/
   - `w2vbert-ky` (PyTorch fp32, 2.3 GB, Mac GPU): works, about 1.1 s per clip.
   - `w2vbert-ky-int8` (ONNX, 584 MB): fails on the Mac. onnxruntime has no CPU `ConvInteger` kernel there. Not yet tried on Windows or Colab.
   - `whisper-tiny`: environment check only (poor on Kinyarwanda).
-- Large Whisper models (`whisper-ky-leophill`, `whisper-ky-cdli`): to be run on Colab.
+- Large Whisper models: `whisper-ky-cdli` was run on Colab on 4 Nov 2026 (section 6). `whisper-ky-leophill` is still to be run.
 - These are 3-clip smoke tests, not WER results.
 - Zero-shot comparison: `src/zero_shot.py <model> --n 50` (sample of the test split stratified by speaker and prompt type with a fixed seed, resumable, writes `results/zero_shot/<model>.csv` and `results/zero_shot_summary.csv`). Scoring is in `src/scoring.py`, clip reading in `src/data.py`. `src/config.py` detects Colab, Kaggle or local and picks the results folder and secret source. Notebook: `notebooks/colab_kaggle_zero_shot.ipynb`.
 - **Sampling note (2 Nov 2026):** the first version of `--n 50` took the first rows per speaker, which are all text prompts. The 50-clip numbers from that version (`omni-300m-int8` 78.8% WER, `w2vbert-ky` 52.0%, `w2vbert-ky-qint8` 52.0%) are text prompts only and are not comparable to full-set numbers. The sampling is now stratified by speaker and prompt type. Those three 50-clip runs still need to be redone with the new sample.
 - Full test set, `w2vbert-ky` (PyTorch fp32, Mac GPU, zero-shot): WER 49.7%, CER 15.2%, per-utterance WER 53.8%, 0 loops, 1,169 clips.
 - Phrase matching (`src/phrase_match.py`, text prompts only, bank from train): `w2vbert-ky` top-1 95.3% and top-5 97.4% on 340 test clips; WER against the fluent reference 53.0% before and 31.6% after snapping to the phrase.
+- **Fine-tuning w2v-BERT (3 to 5 Nov 2026):** `src/finetune_w2vbert.py` (train split only, dev for checkpoint choice, verbatim targets, test scored once at the end with `--eval_test`; never uses `extra`). Colab, 1 epoch: test WER 42.3%, CER 12.5%, per-utterance 44.4%, 0 loops (zero-shot 49.7 / 15.2 / 53.8), 3 h 45 min on one T4. Kaggle 2 x T4 (`torchrun`, effective batch 16 kept), 1 epoch: 42.8 / 12.8 / 44.6, 1 h 45 min. The two runs agree within noise. Severity (speaker-averaged per-utterance WER, 3 speakers each, do not over-read): mild 40.9, moderate 40.5, severe 51.0 (Colab run). Checkpoints go to a private Hugging Face repo with `--hub_model_id` and can resume in a new session with `--fetch_only`. Peak memory 13.8 GB per GPU at batch 2 per GPU (batch 4 can run out of memory on a T4).
+- **Tracking:** `--wandb` logs numbers only (no transcripts, predictions or audio) to the private wandb project `kinyarwanda-nss-sprint`. The run name is the wandb run id, so every experiment needs a new `--run_name`. Keys (`WANDB_API_KEY`, `HF_TOKEN`) live in `.env` or Colab and Kaggle Secrets, never in the repo.
+- **Notebooks:** `notebooks/colab_finetune.ipynb`, `notebooks/kaggle_finetune.ipynb` (interactive, with smoke tests), `notebooks/kaggle_finetune_unattended.ipynb` (commit run that stops by itself, has a `SMOKE` switch), `notebooks/colab_kaggle_zero_shot.ipynb`.
