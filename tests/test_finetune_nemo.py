@@ -184,3 +184,49 @@ def test_progress_callback_prints_nothing_on_the_other_ddp_processes(capsys):
     cb.on_validation_end(trainer, None)
     cb.on_train_batch_end(trainer, None, None, None, 200)
     assert capsys.readouterr().out == ""
+
+
+def test_model_type_defaults_to_ctc_and_sets_the_run_name_and_pretrained_model():
+    ctc, rnnt = fn.parse_args([]), fn.parse_args(["--model_type", "rnnt"])
+    assert ctc.model_type == "ctc" and ctc.run_name == "nemo-ctc-ft" and ctc.pretrained == "nvidia/stt_rw_conformer_ctc_large"
+    assert rnnt.run_name == "nemo-rnnt-ft" and rnnt.pretrained == "nvidia/stt_rw_conformer_transducer_large"
+    custom = fn.parse_args(["--model_type", "rnnt", "--run_name", "x", "--pretrained", "/a/b.nemo"])
+    assert custom.run_name == "x" and custom.pretrained == "/a/b.nemo"
+
+
+def _fake_nemo(monkeypatch):
+    """A stand-in for nemo.collections.asr that records which class was asked to load the model."""
+    import sys
+    import types
+
+    calls = []
+
+    def model_class(kind):
+        class Model:
+            @classmethod
+            def from_pretrained(cls, name, map_location=None):
+                calls.append((kind, "from_pretrained", name))
+                return cls
+
+            @classmethod
+            def restore_from(cls, path, map_location=None):
+                calls.append((kind, "restore_from", path))
+                return cls
+
+        return Model
+
+    asr = types.ModuleType("nemo.collections.asr")
+    asr.models = types.SimpleNamespace(EncDecCTCModelBPE=model_class("ctc"), EncDecRNNTBPEModel=model_class("rnnt"))
+    collections, nemo = types.ModuleType("nemo.collections"), types.ModuleType("nemo")
+    collections.asr, nemo.collections = asr, collections
+    for name, module in (("nemo", nemo), ("nemo.collections", collections), ("nemo.collections.asr", asr)):
+        monkeypatch.setitem(sys.modules, name, module)
+    return calls
+
+
+def test_load_pretrained_uses_the_class_of_the_model_type(monkeypatch):
+    calls = _fake_nemo(monkeypatch)
+    fn.load_pretrained("nvidia/x")
+    fn.load_pretrained("nvidia/y", "rnnt")
+    fn.load_pretrained("/runs/best.nemo", "rnnt")
+    assert calls == [("ctc", "from_pretrained", "nvidia/x"), ("rnnt", "from_pretrained", "nvidia/y"), ("rnnt", "restore_from", "/runs/best.nemo")]

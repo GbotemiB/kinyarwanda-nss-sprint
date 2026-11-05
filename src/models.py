@@ -55,6 +55,16 @@ MODELS = {
         "repo": str(config.RUNS_DIR / "nemo-ctc-ft" / "best.nemo"),  # our fine-tuned copy, made by src/finetune_nemo.py
         "files": [],
     },
+    "nemo-rnnt-rw": {
+        "family": "nemo_rnnt",
+        "repo": "nvidia/stt_rw_conformer_transducer_large",  # NeMo Conformer-Transducer (RNN-T), about 120M parameters, same data as the CTC model
+        "files": [],
+    },
+    "nemo-rnnt-ft": {
+        "family": "nemo_rnnt",
+        "repo": str(config.RUNS_DIR / "nemo-rnnt-ft" / "best.nemo"),  # our fine-tuned copy, made by src/finetune_nemo.py --model_type rnnt
+        "files": [],
+    },
     "w2vbert-ky-qint8": {
         "family": "hf_w2vbert",
         "repo": "badrex/w2v-bert-2.0-kinyarwanda-asr",
@@ -362,6 +372,8 @@ class NemoCtc:
     """A NeMo Conformer-CTC model with BPE tokens. `repo` is a Hugging Face name or a local .nemo file.
     Needs the nemo_toolkit package (Linux, see notebooks/colab_nemo_ctc.ipynb). Runs on the GPU if there is one."""
 
+    MODEL_CLASS = "EncDecCTCModelBPE"  # the NeMo class that holds the model (NemoRnnt changes it)
+
     def __init__(self, paths, num_threads, device):
         import nemo.collections.asr as nemo_asr
         import torch
@@ -370,7 +382,7 @@ class NemoCtc:
         nemo_logging.setLevel(nemo_logging.ERROR)  # NeMo prints several warning lines for every transcribe() call
         self.device = "cuda" if torch.cuda.is_available() and device in (None, "cuda") else "cpu"  # NeMo has no MPS support
         torch.set_num_threads(num_threads)
-        repo, cls = paths["repo"], nemo_asr.models.EncDecCTCModelBPE
+        repo, cls = paths["repo"], getattr(nemo_asr.models, self.MODEL_CLASS)
         model = cls.restore_from(repo, map_location="cpu") if repo.endswith(".nemo") else cls.from_pretrained(repo, map_location="cpu")
         self.model = model.to(self.device).eval()
 
@@ -395,8 +407,15 @@ class NemoCtc:
         return texts_from_nemo_output(out)
 
 
+class NemoRnnt(NemoCtc):
+    """A NeMo Conformer-Transducer (RNN-T) model with BPE tokens. Everything else is as for NemoCtc.
+    Unlike CTC, decoding is a loop over the frames, so it can be slower on the CPU."""
+
+    MODEL_CLASS = "EncDecRNNTBPEModel"
+
+
 FAMILIES = {"sherpa_omnilingual": SherpaOmnilingual, "onnx_w2vbert": OnnxW2vBert, "hf_w2vbert": HfW2vBert,
-            "hf_whisper": HfWhisper, "nemo_ctc": NemoCtc}
+            "hf_whisper": HfWhisper, "nemo_ctc": NemoCtc, "nemo_rnnt": NemoRnnt}
 
 
 def download(name):

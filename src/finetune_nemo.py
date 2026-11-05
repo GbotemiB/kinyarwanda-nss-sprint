@@ -6,6 +6,8 @@
 # which writes the same per-clip CSV and CDLI-style summary as every other model.
 # Writes runs/<run name>/best.nemo and summary.json. Never trains on `extra`.
 # Usage: python src/finetune_nemo.py --run_name nemo-ctc-ft --manifests /content/nemo_data [--epochs 10] [--wandb]
+#        The RNN-T (transducer) model: add --model_type rnnt (the run name then defaults to nemo-rnnt-ft, and the weights come from
+#        nvidia/stt_rw_conformer_transducer_large). Score it with: python src/zero_shot.py nemo-rnnt-ft ...
 #        Quick check: --max_steps 20 --epochs 1 --batch 4 --accum 1 --workers 2
 #        Two GPUs (Kaggle T4 x2): add --gpus 2 and halve --accum (the effective batch is batch x accum x gpus). Lightning starts
 #        the second process by running this script again, so everything that prints or writes is done on the main process only.
@@ -20,13 +22,16 @@ import config
 from finetune_w2vbert import git_commit, setup_wandb
 
 PRETRAINED = "nvidia/stt_rw_conformer_ctc_large"
+PRETRAINED_RNNT = "nvidia/stt_rw_conformer_transducer_large"
+MODEL_CLASSES = {"ctc": "EncDecCTCModelBPE", "rnnt": "EncDecRNNTBPEModel"}
 
 
 def parse_args(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run_name", default="nemo-ctc-ft", help="the registry entry nemo-ctc-ft expects this name")
+    ap.add_argument("--model_type", choices=sorted(MODEL_CLASSES), default="ctc", help="ctc (Conformer-CTC) or rnnt (Conformer-Transducer)")
+    ap.add_argument("--run_name", default=None, help="the registry entries nemo-ctc-ft and nemo-rnnt-ft expect these names (default: nemo-<model_type>-ft)")
     ap.add_argument("--manifests", default=str(config.ROOT / "data" / "nemo"), help="folder with train.json and validation.json")
-    ap.add_argument("--pretrained", default=PRETRAINED, help="Hugging Face name or a local .nemo file")
+    ap.add_argument("--pretrained", default=None, help="Hugging Face name or a local .nemo file (default: the Kinyarwanda model of the model type)")
     ap.add_argument("--epochs", type=int, default=10)
     ap.add_argument("--max_steps", type=int, default=-1, help="overrides epochs (use for quick checks)")
     ap.add_argument("--lr", type=float, default=5e-5)
@@ -51,7 +56,10 @@ def parse_args(argv=None):
     ap.add_argument("--wandb", action="store_true", help="log numbers only to Weights and Biases (needs WANDB_API_KEY)")
     ap.add_argument("--wandb_project", default="kinyarwanda-nss-sprint")
     ap.add_argument("--wandb_entity", default=None)
-    return ap.parse_args(argv)
+    a = ap.parse_args(argv)
+    a.run_name = a.run_name or f"nemo-{a.model_type}-ft"
+    a.pretrained = a.pretrained or (PRETRAINED_RNNT if a.model_type == "rnnt" else PRETRAINED)
+    return a
 
 
 def check_manifests(folder):
@@ -152,11 +160,11 @@ def progress_callback(pl, every=200):
     return PrintProgress()
 
 
-def load_pretrained(name_or_path):
+def load_pretrained(name_or_path, model_type="ctc"):
     """The NeMo model from a Hugging Face name or a local .nemo file (the tokenizer stays as it is)."""
     import nemo.collections.asr as nemo_asr
 
-    cls = nemo_asr.models.EncDecCTCModelBPE
+    cls = getattr(nemo_asr.models, MODEL_CLASSES[model_type])
     if str(name_or_path).endswith(".nemo"):
         return cls.restore_from(str(name_or_path), map_location="cpu")
     return cls.from_pretrained(name_or_path, map_location="cpu")
@@ -204,7 +212,7 @@ def main(a):
         run_dir = config.RUNS_DIR / a.run_name
         best_ckpt = find_best_checkpoint(run_dir / "ckpt")
         assert best_ckpt, f"no best-*.ckpt checkpoint in {run_dir / 'ckpt'}"
-        model = load_pretrained(a.pretrained)
+        model = load_pretrained(a.pretrained, a.model_type)
         load_best_weights(model, best_ckpt)
         model.save_to(str(run_dir / "best.nemo"))
         print(f"Saved {run_dir / 'best.nemo'} from {best_ckpt.name}")
@@ -219,10 +227,10 @@ def main(a):
     run_dir.mkdir(parents=True, exist_ok=True)
     hours, clips = manifest_hours(manifests["train"])
     if is_main_process():
-        print(f"Run {a.run_name}: train {clips} clips, {hours:.1f} h | validation {manifest_hours(manifests['validation'])[1]} clips | "
+        print(f"Run {a.run_name} ({a.model_type}): train {clips} clips, {hours:.1f} h | validation {manifest_hours(manifests['validation'])[1]} clips | "
               f"cuda {cuda} | gpus {a.gpus if cuda else 0} | effective batch {effective_batch(a)}", flush=True)
 
-    model = load_pretrained(a.pretrained)
+    model = load_pretrained(a.pretrained, a.model_type)
     if hasattr(model, "wer"):
         model.wer.log_prediction = False  # NeMo prints reference and prediction pairs for every validation batch
     model.setup_training_data(OmegaConf.create(train_ds_config(a, manifests["train"])))
@@ -269,7 +277,7 @@ def main(a):
                "best_checkpoint": best_path}
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=1))
     print(f"\nValidation WER: before training {baseline_wer}, best {best_wer}, after {trainer.current_epoch} epochs ({minutes:.0f} min). Saved {out}")
-    print("Score it with: python src/zero_shot.py nemo-ctc-ft --split validation --all  and  --split test --all")
+    print(f"Score it with: python src/zero_shot.py nemo-{a.model_type}-ft --split validation --all  and  --split test --all")
 
 
 if __name__ == "__main__":

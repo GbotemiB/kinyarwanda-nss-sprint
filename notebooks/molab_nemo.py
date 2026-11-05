@@ -1,4 +1,6 @@
-# Full NeMo Conformer-CTC fine-tune on molab (marimo cloud notebook, one Blackwell GPU), a learning-rate variant of the Kaggle run.
+# NeMo Conformer fine-tune on molab (marimo cloud notebook, one Blackwell GPU): CTC or RNN-T (transducer), full run or smoke test.
+# MODEL_TYPE and SMOKE are in the settings cell. Run with SMOKE = True first (20 steps, 64 clips, about 25 minutes, mostly the install),
+# then set SMOKE = False for the real run.
 # One button runs everything: clone, install (torch held fixed), export data, train, upload best.nemo, score validation and test.
 # Tokens go into masked boxes. They are not saved in this file and they are hidden from the printed output.
 # Same recipe as notebooks/kaggle_nemo_unattended.ipynb except: one GPU, batch 16 with no accumulation, a new learning rate, a new RUN name.
@@ -30,17 +32,27 @@ def _(Path, os, tempfile):
     # SETTINGS. A new experiment needs a new RUN name (it names the results, the checkpoint folder and the wandb run).
     BRANCH = "feat/nemo-kaggle"
     REPO = "GbotemiB/kinyarwanda-nss-sprint"
-    RUN = "nemo-ctc-lr1e-4"
-    HUB = "oluwagbotty/nemo-ctc-lr1e-4"      # private Hugging Face repo for best.nemo, summary.json and the result CSVs
-    LR = "1e-4"                              # the Kaggle baseline run uses 5e-5
+    SMOKE = True                             # True: 64 clips per split, 20 training steps, 20 scored clips. False: the real run
+    MODEL_TYPE = "rnnt"                      # "ctc" (Conformer-CTC) or "rnnt" (Conformer-Transducer)
+    RUN = f"nemo-{MODEL_TYPE}-lr1e-4"
+    HUB = f"oluwagbotty/nemo-{MODEL_TYPE}-lr1e-4"   # private Hugging Face repo for best.nemo, summary.json and the result CSVs
+    LR = "1e-4"                              # the Kaggle CTC baseline run used 5e-5
     EPOCHS, BATCH, ACCUM, WORKERS = 6, 16, 1, 8     # effective batch 16, same as the Kaggle run
     VAL_CHECK_STEPS, PATIENCE = 240, 6       # one GPU, 721 batches per epoch: 3 validations per epoch
     TIME_LIMIT_HOURS = 5                     # hard stop for training
     USE_WANDB = True                         # needs the wandb key (numbers only are logged)
+    if SMOKE:  # the same notebook as a tiny run, with its own names so it cannot touch a real run
+        RUN, HUB, TIME_LIMIT_HOURS, USE_WANDB = f"smoke-nemo-{MODEL_TYPE}-molab", f"oluwagbotty/nemo-{MODEL_TYPE}-smoke", 1, False
+        DATA_NAME, EXPORT_FLAGS, SCORE_FLAGS = "nemo_smoke", ["--smoke", "--max_clips", "64"], ["--n", "20"]
+        TRAIN_ARGS = ["--max_steps", "20", "--epochs", "1", "--lr", LR, "--batch", "4", "--accum", "1", "--workers", "4"]
+    else:
+        DATA_NAME, EXPORT_FLAGS, SCORE_FLAGS = "nemo_data", [], ["--all"]
+        TRAIN_ARGS = ["--epochs", str(EPOCHS), "--lr", LR, "--batch", str(BATCH), "--accum", str(ACCUM), "--workers", str(WORKERS),
+                      "--val_check_steps", str(VAL_CHECK_STEPS), "--patience", str(PATIENCE)]
     WANDB_ENTITY = "ebolarin-carnegie-mellon-university"   # project: kinyarwanda-nss-sprint
     _here = Path.cwd()
     WORK = (_here if os.access(_here, os.W_OK) else Path(tempfile.gettempdir())) / "work"
-    return (BATCH, ACCUM, BRANCH, EPOCHS, HUB, LR, PATIENCE, REPO, RUN, TIME_LIMIT_HOURS, USE_WANDB, VAL_CHECK_STEPS, WANDB_ENTITY, WORK, WORKERS)
+    return BATCH, ACCUM, BRANCH, DATA_NAME, EPOCHS, EXPORT_FLAGS, HUB, LR, MODEL_TYPE, REPO, RUN, SCORE_FLAGS, SMOKE, TIME_LIMIT_HOURS, TRAIN_ARGS, USE_WANDB, WANDB_ENTITY, WORK
 
 
 @app.cell
@@ -72,12 +84,13 @@ def _(mo):
 
 
 @app.cell
-def _(BATCH, ACCUM, EPOCHS, HUB, LR, RUN, TIME_LIMIT_HOURS, gh_token, go, hf_token, mo, wandb_key):
+def _(BATCH, ACCUM, EPOCHS, HUB, LR, MODEL_TYPE, RUN, SMOKE, TIME_LIMIT_HOURS, gh_token, go, hf_token, mo, wandb_key):
     mo.vstack([
-        mo.md(f"## NeMo fine-tune on molab: run `{RUN}`\n"
-              f"Learning rate {LR}, {EPOCHS} epochs, batch {BATCH} x {ACCUM}, limit {TIME_LIMIT_HOURS} h, results go to the private repo `{HUB}`.\n\n"
-              "Type the three tokens, then press the button once. Progress prints in the console panel (edit mode). "
-              "It uses GPU time for the whole run, so press it only when you mean it."),
+        mo.md(f"## NeMo {MODEL_TYPE} fine-tune on molab: run `{RUN}`" + (" (SMOKE TEST)" if SMOKE else "") + "\n"
+              f"Learning rate {LR}, {EPOCHS} epochs, batch {BATCH} x {ACCUM}, limit {TIME_LIMIT_HOURS} h, results go to the private repo `{HUB}`. "
+              + ("Smoke: 20 steps on 64 clips, the numbers mean nothing.\n\n" if SMOKE else "\n\n")
+              + "Type the tokens (the wandb key is only needed when wandb is on, which is not the case for a smoke test), then press the button once. "
+              "Progress prints in the console panel (edit mode). It uses GPU time for the whole run, so press it only when you mean it."),
         hf_token, gh_token, wandb_key, go,
     ])
     return
@@ -145,21 +158,20 @@ def _(constraints, repo_dir, sh, sys):
 
 
 @app.cell
-def _(WORK, gpu_ready, repo_dir, sh, sys):
+def _(DATA_NAME, EXPORT_FLAGS, WORK, gpu_ready, repo_dir, sh, sys):
     assert gpu_ready
     # About 7 GB of parquet files are downloaded and about 6 GB of wav files written. Resumable.
-    nemo_data = WORK / "nemo_data"
-    sh([sys.executable, "src/make_nemo_manifests.py", "--out", str(nemo_data), "--splits", "train", "validation"], cwd=str(repo_dir))
+    nemo_data = WORK / DATA_NAME
+    sh([sys.executable, "src/make_nemo_manifests.py", "--out", str(nemo_data), "--splits", "train", "validation", *EXPORT_FLAGS], cwd=str(repo_dir))
     return (nemo_data,)
 
 
 @app.cell
-def _(ACCUM, BATCH, EPOCHS, LR, PATIENCE, RUN, TIME_LIMIT_HOURS, USE_WANDB, VAL_CHECK_STEPS, WANDB_ENTITY, WORKERS, nemo_data, repo_dir, sh, sys):
+def _(MODEL_TYPE, RUN, TIME_LIMIT_HOURS, TRAIN_ARGS, USE_WANDB, WANDB_ENTITY, nemo_data, repo_dir, sh, sys):
     # `timeout` stops training if it runs longer than the limit. A stop or a crash is printed and the next cell still tries to
     # build best.nemo from the best checkpoint so far. Batch-norm statistics stay frozen (the default).
-    _cmd = ["timeout", "-k", "120", f"{int(TIME_LIMIT_HOURS * 60)}m", sys.executable, "-u", "src/finetune_nemo.py", "--run_name", RUN,
-            "--manifests", str(nemo_data), "--epochs", str(EPOCHS), "--lr", LR, "--batch", str(BATCH), "--accum", str(ACCUM),
-            "--workers", str(WORKERS), "--val_check_steps", str(VAL_CHECK_STEPS), "--patience", str(PATIENCE), "--no-progress_bar"]
+    _cmd = ["timeout", "-k", "120", f"{int(TIME_LIMIT_HOURS * 60)}m", sys.executable, "-u", "src/finetune_nemo.py", "--model_type", MODEL_TYPE,
+            "--run_name", RUN, "--manifests", str(nemo_data), *TRAIN_ARGS, "--no-progress_bar"]
     if USE_WANDB:
         _cmd += ["--wandb", "--wandb_entity", WANDB_ENTITY]
     try:
@@ -171,12 +183,12 @@ def _(ACCUM, BATCH, EPOCHS, LR, PATIENCE, RUN, TIME_LIMIT_HOURS, USE_WANDB, VAL_
 
 
 @app.cell
-def _(RUN, repo_dir, sh, sys, train_seconds):
+def _(MODEL_TYPE, RUN, repo_dir, sh, sys, train_seconds):
     run_dir = repo_dir / "runs" / RUN
     best_nemo = run_dir / "best.nemo"
     if not best_nemo.exists():  # training stopped before it could write best.nemo
         print("best.nemo is missing, exporting it from the best checkpoint")
-        sh([sys.executable, "src/finetune_nemo.py", "--run_name", RUN, "--export_best"], cwd=str(repo_dir))
+        sh([sys.executable, "src/finetune_nemo.py", "--model_type", MODEL_TYPE, "--run_name", RUN, "--export_best"], cwd=str(repo_dir))
     assert best_nemo.exists(), "no best.nemo: see the training log above"
     print(f"best.nemo ready ({best_nemo.stat().st_size / 1e6:.0f} MB), training took {train_seconds / 60:.0f} min" if train_seconds > 0
           else "best.nemo ready (training did not finish cleanly)")
@@ -198,13 +210,13 @@ def _(HUB, best_nemo, run_dir):
 
 
 @app.cell
-def _(RUN, best_nemo, model_uploaded, repo_dir, sh, sys):
+def _(MODEL_TYPE, RUN, SCORE_FLAGS, best_nemo, model_uploaded, repo_dir, sh, sys):
     assert model_uploaded
     # The same scoring as every other model: validation first, then the test split (all clips).
     score_seconds = 0.0
     for _split in ("validation", "test"):
-        score_seconds += sh([sys.executable, "src/zero_shot.py", "nemo-ctc-ft", "--weights", str(best_nemo), "--label", RUN,
-                             "--split", _split, "--all", "--device", "cuda"], cwd=str(repo_dir))
+        score_seconds += sh([sys.executable, "src/zero_shot.py", f"nemo-{MODEL_TYPE}-ft", "--weights", str(best_nemo), "--label", RUN,
+                             "--split", _split, *SCORE_FLAGS, "--device", "cuda"], cwd=str(repo_dir))
     return (score_seconds,)
 
 

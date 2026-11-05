@@ -45,7 +45,7 @@ def test_registry_entries_are_complete():
     for name, spec in models.MODELS.items():
         assert spec["family"] in models.FAMILIES, name
         assert spec["repo"] and isinstance(spec["files"], list), name
-        if spec["family"] not in {"hf_w2vbert", "hf_whisper", "nemo_ctc"}:  # the PyTorch model uses from_pretrained, so it lists no files
+        if spec["family"] not in {"hf_w2vbert", "hf_whisper", "nemo_ctc", "nemo_rnnt"}:  # the PyTorch model uses from_pretrained, so it lists no files
             assert spec["files"], name
 
 
@@ -259,3 +259,47 @@ def test_weights_size_mb_counts_fp32_parameters():
 
     net = torch.nn.Linear(100, 10)  # 1000 weights + 10 biases, 4 bytes each
     assert models.weights_size_mb(net) == pytest.approx(4040 / 1e6)
+
+
+def test_nemo_rnnt_registry_entries_and_family():
+    assert models.MODELS["nemo-rnnt-rw"]["repo"] == "nvidia/stt_rw_conformer_transducer_large"
+    assert models.MODELS["nemo-rnnt-ft"]["repo"].endswith("nemo-rnnt-ft/best.nemo")
+    assert all(models.MODELS[n]["family"] == "nemo_rnnt" and models.MODELS[n]["files"] == [] for n in ("nemo-rnnt-rw", "nemo-rnnt-ft"))
+    assert models.FAMILIES["nemo_rnnt"] is models.NemoRnnt and issubclass(models.NemoRnnt, models.NemoCtc)
+    assert models.NemoCtc.MODEL_CLASS == "EncDecCTCModelBPE" and models.NemoRnnt.MODEL_CLASS == "EncDecRNNTBPEModel"
+
+
+def test_nemo_models_load_the_class_named_by_model_class(monkeypatch):
+    import sys
+    import types
+
+    asked = []
+
+    class FakeModel:
+        def to(self, device):
+            return self
+
+        def eval(self):
+            return self
+
+    def loader(kind):
+        class Cls:
+            @staticmethod
+            def restore_from(path, map_location=None):
+                asked.append((kind, path))
+                return FakeModel()
+
+        return Cls
+
+    asr = types.ModuleType("nemo.collections.asr")
+    asr.models = types.SimpleNamespace(EncDecCTCModelBPE=loader("ctc"), EncDecRNNTBPEModel=loader("rnnt"))
+    log = types.SimpleNamespace(setLevel=lambda level: None, ERROR=40)
+    utils = types.ModuleType("nemo.utils")
+    utils.logging = log
+    collections, nemo = types.ModuleType("nemo.collections"), types.ModuleType("nemo")
+    collections.asr, nemo.collections, nemo.utils = asr, collections, utils
+    for name, module in (("nemo", nemo), ("nemo.collections", collections), ("nemo.collections.asr", asr), ("nemo.utils", utils)):
+        monkeypatch.setitem(sys.modules, name, module)
+    models.NemoCtc({"repo": "a.nemo"}, 1, "cpu")
+    models.NemoRnnt({"repo": "b.nemo"}, 1, "cpu")
+    assert asked == [("ctc", "a.nemo"), ("rnnt", "b.nemo")]
