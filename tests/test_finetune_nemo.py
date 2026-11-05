@@ -86,3 +86,23 @@ def test_baseline_wer_is_read_from_the_validate_result_and_is_none_when_missing(
 
 def test_baseline_measurement_can_be_skipped():
     assert fn.parse_args([]).skip_baseline is False and fn.parse_args(["--skip_baseline"]).skip_baseline is True
+
+
+def test_freeze_bn_callback_keeps_batch_norm_layers_in_eval_mode_and_leaves_other_layers_alone():
+    import types
+
+    import torch
+
+    pl = types.SimpleNamespace(Callback=object)  # the real Callback base class comes from lightning
+    callback = fn.freeze_bn_callback(pl)
+    model = torch.nn.Sequential(torch.nn.Linear(4, 4), torch.nn.BatchNorm1d(4), torch.nn.Dropout(0.5))
+    model.train()
+    before = model[1].running_mean.clone()
+    callback.on_train_batch_start(None, model, None, 0)
+    assert model[1].training is False and model[0].training is True and model[2].training is True
+    model(torch.randn(8, 4) + 5.0)  # a batch in this mode must not move the stored statistics
+    assert torch.equal(model[1].running_mean, before)
+
+
+def test_freeze_bn_is_off_by_default():
+    assert fn.parse_args([]).freeze_bn is False and fn.parse_args(["--freeze_bn"]).freeze_bn is True

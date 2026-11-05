@@ -34,6 +34,8 @@ def parse_args(argv=None):
     ap.add_argument("--max_duration", type=float, default=30.0, help="longer clips are skipped")
     ap.add_argument("--patience", type=int, default=3, help="stop after this many validations with no gain")
     ap.add_argument("--val_check_steps", type=int, default=None, help="validate every this many batches (default: every epoch)")
+    ap.add_argument("--freeze_bn", action="store_true",
+                    help="keep the batch-norm statistics of the pretrained model fixed (they are noisy with small batches)")
     ap.add_argument("--skip_baseline", action="store_true", help="do not measure the validation WER of the pretrained model first")
     ap.add_argument("--cpu", action="store_true")
     ap.add_argument("--wandb", action="store_true", help="log numbers only to Weights and Biases (needs WANDB_API_KEY)")
@@ -98,6 +100,22 @@ def load_best_weights(model, checkpoint_path):
     model.load_state_dict(state)
 
 
+def freeze_bn_callback(pl):
+    """A Lightning callback that puts every batch-norm layer in eval mode before each training batch, so the running
+    statistics stay those of the pretrained model while the weights still train. It is done per batch because Lightning
+    switches the model back to train mode after every mid-epoch validation."""
+
+    class FreezeBatchNormStats(pl.Callback):
+        def on_train_batch_start(self, trainer, pl_module, batch, batch_idx):
+            import torch
+
+            for module in pl_module.modules():
+                if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
+                    module.eval()
+
+    return FreezeBatchNormStats()
+
+
 def import_lightning():
     """NeMo 2.x uses the `lightning` package, older versions use `pytorch_lightning`."""
     try:
@@ -132,6 +150,8 @@ def main(a):
     checkpoint = pl.callbacks.ModelCheckpoint(dirpath=str(run_dir / "ckpt"), monitor="val_wer", mode="min", save_top_k=1,
                                               filename="best-{epoch}-{val_wer:.4f}", save_weights_only=True)
     callbacks = [checkpoint, pl.callbacks.EarlyStopping(monitor="val_wer", mode="min", patience=a.patience)]
+    if a.freeze_bn:
+        callbacks.append(freeze_bn_callback(pl))
     logger = False
     if a.wandb:
         setup_wandb(a)
