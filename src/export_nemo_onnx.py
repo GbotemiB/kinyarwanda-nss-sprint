@@ -31,8 +31,9 @@ def wave_to_logprobs(model):
     return WaveToLogProbs(model).eval()
 
 
-def export(model, path, opset=17, dynamo=False):
-    """Write the ONNX file. The legacy exporter (dynamo=False) is tried first because it handles NeMo's STFT front end."""
+def export(model, path, opset=18, dynamo=True):
+    """Write the ONNX file. The newer exporter (dynamo=True) is needed: the legacy one fails on the complex STFT of NeMo's front end
+    (tested on molab, 7 Nov 2026). It stores the weights next to the graph in model.onnx.data (about 506 MB)."""
     import torch
 
     wrapper = wave_to_logprobs(model)
@@ -71,8 +72,9 @@ def main(a):
     nemo = models.NemoCtc({"repo": a.weights}, 4, "cpu")  # export from the CPU copy, so the graph has no CUDA parts
     path = out / "model.onnx"
     t0 = time.time()
-    export(nemo.model, path, a.opset, a.dynamo)
-    print(f"exported {path} ({path.stat().st_size / 1e6:.0f} MB) in {time.time() - t0:.0f} s")
+    export(nemo.model, path, a.opset, not a.legacy)
+    size = sum(f.stat().st_size for f in out.glob("model.onnx*")) / 1e6
+    print(f"exported {path} ({size:.0f} MB with its weights file) in {time.time() - t0:.0f} s")
 
     selected = data.select_clips("ky", a.check_clips, "test")
     arrays = [audio for _, audio in data.iter_audio("ky", selected, "test")]
@@ -91,6 +93,6 @@ if __name__ == "__main__":
     ap.add_argument("--weights", required=True, help="the fine-tuned .nemo file")
     ap.add_argument("--out", default="runs/nemo-ctc-onnx")
     ap.add_argument("--check_clips", type=int, default=50, help="test clips (stratified sample) for the NeMo-against-ONNX check")
-    ap.add_argument("--opset", type=int, default=17, help="17 or newer is needed for the STFT of the front end")
-    ap.add_argument("--dynamo", action="store_true", help="use torch's newer exporter (try this if the default one fails)")
+    ap.add_argument("--opset", type=int, default=18, help="18: the newer exporter writes 18 and cannot convert the Pad step down to 17")
+    ap.add_argument("--legacy", action="store_true", help="use torch's legacy exporter (fails on the STFT front end)")
     main(ap.parse_args())

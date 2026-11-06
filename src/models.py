@@ -90,7 +90,7 @@ MODELS = {
     "nemo-ctc-onnx": {
         "family": "onnx_nemo_ctc",
         "repo": "oluwagbotty/nemo-ctc-lr1e-4-onnx",  # private; made by src/export_nemo_onnx.py (raw audio in, log probabilities out)
-        "files": ["model.onnx", "labels.json"],
+        "files": ["model.onnx", "model.onnx.data", "labels.json"],  # the graph finds model.onnx.data next to it
     },
     "w2vbert-ky-int8": {
         "family": "onnx_w2vbert",
@@ -196,7 +196,7 @@ class OnnxNemoCtc:
         opts.intra_op_num_threads = num_threads
         self.session = ort.InferenceSession(paths["model.onnx"], opts, providers=["CPUExecutionProvider"])
         self.labels = json.loads(Path(paths["labels.json"]).read_text(encoding="utf-8"))
-        self.size = round(Path(paths["model.onnx"]).stat().st_size / 1e6)
+        self.size = round(sum(Path(paths[f]).stat().st_size for f in paths if f.startswith("model.onnx")) / 1e6)  # graph + weights file
 
     def size_mb(self):
         return self.size

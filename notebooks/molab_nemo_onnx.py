@@ -31,10 +31,9 @@ def _(Path, os, tempfile):
     MODEL_HUB = "oluwagbotty/nemo-ctc-lr1e-4"       # the fine-tuned NeMo CTC model (best.nemo)
     HUB = "oluwagbotty/nemo-ctc-lr1e-4-onnx"       # PRIVATE repo for the ONNX export (the registry model nemo-ctc-onnx reads it)
     CHECK_CLIPS = "50"                              # test clips for the NeMo-against-ONNX check
-    DYNAMO = False                                  # True: torch's newer exporter (try it only if the default one fails)
     _here = Path.cwd()
     WORK = (_here if os.access(_here, os.W_OK) else Path(tempfile.gettempdir())) / "work"
-    return BRANCH, CHECK_CLIPS, DYNAMO, HUB, MODEL_HUB, REPO, WORK
+    return BRANCH, CHECK_CLIPS, HUB, MODEL_HUB, REPO, WORK
 
 
 @app.cell
@@ -127,7 +126,7 @@ def _(WORK, metadata, repo_dir, sh, sys):
 
 
 @app.cell
-def _(CHECK_CLIPS, DYNAMO, MODEL_HUB, WORK, constraints, os, repo_dir, sh, sys):
+def _(CHECK_CLIPS, MODEL_HUB, WORK, constraints, os, repo_dir, sh, sys):
     assert constraints.exists()
     from huggingface_hub import hf_hub_download
 
@@ -135,7 +134,7 @@ def _(CHECK_CLIPS, DYNAMO, MODEL_HUB, WORK, constraints, os, repo_dir, sh, sys):
     weights = hf_hub_download(MODEL_HUB, "best.nemo", token=os.environ["HF_TOKEN"])
     out_dir = WORK / "nemo-ctc-onnx"
     export_seconds = sh(["env", "CUDA_VISIBLE_DEVICES=", sys.executable, "src/export_nemo_onnx.py", "--weights", weights, "--out", str(out_dir),
-                         "--check_clips", CHECK_CLIPS, *(["--dynamo"] if DYNAMO else [])], cwd=str(repo_dir))
+                         "--check_clips", CHECK_CLIPS], cwd=str(repo_dir))
     return export_seconds, out_dir
 
 
@@ -147,7 +146,7 @@ def _(HUB, export_seconds, mo, os, out_dir):
     _api = HfApi(token=os.environ["HF_TOKEN"])
     _api.create_repo(HUB, private=True, exist_ok=True)
     assert _api.model_info(HUB).private, f"{HUB} is public: nothing was uploaded."
-    for _name in ("model.onnx", "labels.json", "check.json"):
+    for _name in ("model.onnx", "model.onnx.data", "labels.json", "check.json"):
         _api.upload_file(path_or_fileobj=str(out_dir / _name), path_in_repo=_name, repo_id=HUB)
         print("uploaded", _name)
     mo.md(f"### Done in {export_seconds / 60:.0f} min\nCheck against NeMo: `{(out_dir / 'check.json').read_text()}`\n\n"

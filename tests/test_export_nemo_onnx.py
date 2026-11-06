@@ -46,5 +46,5 @@ def test_onnx_nemo_model_feeds_raw_audio_and_decodes_greedily():
 
 def test_registry_has_the_onnx_nemo_model():
     spec = models.MODELS["nemo-ctc-onnx"]
-    assert spec["family"] == "onnx_nemo_ctc" and spec["files"] == ["model.onnx", "labels.json"]
+    assert spec["family"] == "onnx_nemo_ctc" and spec["files"] == ["model.onnx", "model.onnx.data", "labels.json"]
     assert models.FAMILIES["onnx_nemo_ctc"] is models.OnnxNemoCtc
