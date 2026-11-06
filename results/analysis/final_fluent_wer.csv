@@ -1,0 +1,3 @@
+system,verbatim,fluent_ref,fluent_both,verbatim_picture,fluent_ref_picture,fluent_both_picture,verbatim_text,fluent_ref_text,fluent_both_text
+w2vbert-ky-ft-3ep-lm-mix,34.8,34.1,34.0,34.8,34.7,34.6,34.5,30.3,30.4
+nemo-ctc-lr1e-4-lm-mix-fine,36.3,35.7,35.4,37.2,37.1,36.8,31.9,27.8,27.2
