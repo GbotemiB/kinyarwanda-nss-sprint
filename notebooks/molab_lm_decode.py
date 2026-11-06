@@ -49,8 +49,9 @@ def _(Path, os):
     if SMOKE:
         N_CLIPS, ALPHAS, BETAS, SUFFIX = 20, [0.5], [1.0], "-smoke"
     else:
-        N_CLIPS, ALPHAS, BETAS, SUFFIX = None, [
-            0.0, 0.3, 0.6, 1.0, 1.5], [0.0, 1.0, 2.0, 3.0], ""
+        # Second, finer grid around the first run's choice (alpha 0.3, beta 0.0; the first grid was alphas 0, 0.3, 0.6, 1.0, 1.5 and
+        # betas 0, 1, 2, 3, and beta 0 was its edge). SUFFIX keeps this run's files apart from the first run's on the Hub.
+        N_CLIPS, ALPHAS, BETAS, SUFFIX = None, [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5], [-1.0, -0.5, 0.0, 0.5, 1.0], "-fine"
     _here = Path.cwd()
     WORK = (_here if os.access(_here, os.W_OK) else Path("/tmp")) / "work"
     return (ALPHAS, BEAM_WIDTH, BETAS, BRANCH, KENLM_COMMIT, LM_HUB, LM_NAMES, MODEL_HUB, N_CLIPS, PROCESSES, REPO, SMOKE, SUFFIX,
@@ -300,7 +301,7 @@ def _(BEAM_WIDTH, PROCESSES, clips, greedy, labels, lm_decode, logprobs):
 
 
 @app.cell
-def _(ALPHAS, BEAM_WIDTH, BETAS, LM_NAMES, PROCESSES, TUNE_ON, beam_check_passed, clips, corpus_files, greedy, json, labels, lm_decode,
+def _(ALPHAS, BEAM_WIDTH, BETAS, LM_NAMES, PROCESSES, SUFFIX, TUNE_ON, beam_check_passed, clips, corpus_files, greedy, json, labels, lm_decode,
       lm_paths, logprobs, pd, repo_dir, time):
     assert beam_check_passed
     # Choose alpha and beta on dev only. One grid per language model, on the dev clips of the prompt type TUNE_ON.
@@ -330,13 +331,13 @@ def _(ALPHAS, BEAM_WIDTH, BETAS, LM_NAMES, PROCESSES, TUNE_ON, beam_check_passed
             lm_decode.grid_points(ALPHAS, BETAS), _decode, _refs))
         chosen[_name] = lm_decode.best_setting(
             tuning[_name].to_dict("records"))
-        tuning[_name].to_csv(out_dir / f"tuning_{_name}.csv", index=False)
+        tuning[_name].to_csv(out_dir / f"tuning_{_name}{SUFFIX}.csv", index=False)
         print(f"[{_name}] dev WER by alpha (rows) and beta (columns):\n{tuning[_name].pivot(index='alpha', columns='beta', values='WER').to_string()}")
         _greedy_tune = lm_decode.pooled_wer(_refs, [greedy["validation"][i] for i in _idx])
         print(f"[{_name}] chosen: {chosen[_name]} | greedy on the same clips: {_greedy_tune:.1f}% | "
               f"{'BETTER than greedy' if chosen[_name]['WER'] < _greedy_tune else 'NOT better than greedy'}")
     # The choice is written to disk BEFORE any test clip is decoded.
-    (out_dir / "chosen_settings.json").write_text(json.dumps(
+    (out_dir / f"chosen_settings{SUFFIX}.json").write_text(json.dumps(
         {"tune_on": TUNE_ON, "beam_width": BEAM_WIDTH, "chosen": chosen}, indent=1))
     tuning_done = True
     return chosen, out_dir, tuning_done
@@ -388,13 +389,13 @@ def _(BEAM_WIDTH, PROCESSES, SUFFIX, chosen, clips, corpus_files, data, greedy, 
 
 
 @app.cell
-def _(SMOKE, repo_dir, sh, sys, test_files):
+def _(SUFFIX, repo_dir, sh, sys, test_files):
     # The change against greedy decoding with a speaker bootstrap, error breakdown and deletions by clip length.
     # The baseline is the committed per-clip file of the same model. In the smoke mode only 20 clips are shared, so the interval means nothing.
     for _name, _path in test_files.items():
         print(f"\n===== language model {_name} against greedy =====")
         sh([sys.executable, "src/compare_runs.py", "--baseline", "results/zero_shot/nemo-ctc-lr1e-4.csv", "--tuned", str(_path),
-            "--label", f"nemo-ctc-lm-{_name}{'-smoke' if SMOKE else ''}"], cwd=str(repo_dir))
+            "--label", f"nemo-ctc-lm-{_name}{SUFFIX}"], cwd=str(repo_dir))
     compare_done = True
     return (compare_done,)
 
