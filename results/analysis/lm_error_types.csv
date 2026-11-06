@@ -1,0 +1,16 @@
+group,system,group_by,sub_near,sub_mid,sub_far,deletion,insertion,total
+Mild,nemo-ctc-lr1e-4,severity,9.8,6.9,9.5,9.4,2.9,38.6
+Moderate,nemo-ctc-lr1e-4,severity,11.1,6.5,7.1,8.4,3.8,36.9
+Severe,nemo-ctc-lr1e-4,severity,9.5,7.2,12.4,8.0,6.6,43.8
+picture prompt,nemo-ctc-lr1e-4,prompt_type,10.7,7.1,10.2,8.1,4.1,40.2
+text prompt,nemo-ctc-lr1e-4,prompt_type,6.6,6.1,7.4,12.2,4.5,36.7
+Mild,nemo-ctc-lr1e-4-lm-cv,severity,9.1,5.9,8.7,9.7,3.9,37.3
+Moderate,nemo-ctc-lr1e-4-lm-cv,severity,9.4,5.5,7.2,8.0,5.1,35.2
+Severe,nemo-ctc-lr1e-4-lm-cv,severity,9.1,6.0,10.5,6.8,8.0,40.3
+picture prompt,nemo-ctc-lr1e-4-lm-cv,prompt_type,9.9,6.2,9.3,7.7,5.4,38.5
+text prompt,nemo-ctc-lr1e-4-lm-cv,prompt_type,5.3,4.2,6.5,12.7,4.6,33.3
+Mild,nemo-ctc-lr1e-4-lm-mix,severity,8.9,5.6,8.5,9.9,3.7,36.5
+Moderate,nemo-ctc-lr1e-4-lm-mix,severity,9.4,4.6,6.4,8.4,4.9,33.7
+Severe,nemo-ctc-lr1e-4-lm-mix,severity,9.2,5.4,9.9,6.8,7.7,39.0
+picture prompt,nemo-ctc-lr1e-4-lm-mix,prompt_type,9.8,5.6,8.7,7.9,5.3,37.4
+text prompt,nemo-ctc-lr1e-4-lm-mix,prompt_type,5.3,3.5,6.4,12.7,4.2,32.1

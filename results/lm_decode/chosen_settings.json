@@ -1,0 +1,16 @@
+{
+ "tune_on": "picture prompt",
+ "beam_width": 100,
+ "chosen": {
+  "cv": {
+   "alpha": 0.3,
+   "beta": 0.0,
+   "WER": 43.03
+  },
+  "mix": {
+   "alpha": 0.3,
+   "beta": 0.0,
+   "WER": 42.28
+  }
+ }
+}
