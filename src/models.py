@@ -87,6 +87,11 @@ MODELS = {
         "repo": "cdli/whisper-small_finetuned_rwandan_kinyarwanda_nonstandard_speech_v1.0",  # CDLI small, 0.97 GB
         "files": [],
     },
+    "nemo-ctc-onnx": {
+        "family": "onnx_nemo_ctc",
+        "repo": "oluwagbotty/nemo-ctc-lr1e-4-onnx",  # private; made by src/export_nemo_onnx.py (raw audio in, log probabilities out)
+        "files": ["model.onnx", "labels.json"],
+    },
     "w2vbert-ky-int8": {
         "family": "onnx_w2vbert",
         "repo": "OpenVoiceOS/w2v-bert-2.0-kinyarwanda-onnx",
@@ -176,6 +181,34 @@ class OnnxW2vBert:
             logprobs = self.session.run(None, {"features": feats, "features_lens": lens})[0]
             texts.append(ctc_greedy_decode(logprobs[0].argmax(-1), self.vocab, self.BLANK))
         return texts
+
+
+class OnnxNemoCtc:
+    """The fine-tuned NeMo CTC model exported to ONNX by src/export_nemo_onnx.py: raw 16 kHz audio in, log probabilities out, so it
+    runs with onnxruntime alone (no NeMo). Greedy decoding with the exported label list (sentencepiece tokens, blank last)."""
+
+    def __init__(self, paths, num_threads, device):
+        import json
+
+        import onnxruntime as ort
+
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = num_threads
+        self.session = ort.InferenceSession(paths["model.onnx"], opts, providers=["CPUExecutionProvider"])
+        self.labels = json.loads(Path(paths["labels.json"]).read_text(encoding="utf-8"))
+        self.size = round(Path(paths["model.onnx"]).stat().st_size / 1e6)
+
+    def size_mb(self):
+        return self.size
+
+    def logprobs(self, audio):
+        audio = np.asarray(audio, dtype=np.float32)[None, :]
+        return self.session.run(["log_probs"], {"audio": audio, "length": np.array([audio.shape[1]], dtype=np.int64)})[0][0]
+
+    def transcribe(self, arrays):
+        import lm_decode
+
+        return [lm_decode.greedy_text(self.logprobs(a), self.labels) for a in arrays]
 
 
 INT8_FILE = "model_int8.pt"  # the int8 weights (plain tensors) saved by src/export_int8.py, next to config.json
@@ -416,7 +449,7 @@ class NemoRnnt(NemoCtc):
     MODEL_CLASS = "EncDecRNNTBPEModel"
 
 
-FAMILIES = {"sherpa_omnilingual": SherpaOmnilingual, "onnx_w2vbert": OnnxW2vBert, "hf_w2vbert": HfW2vBert,
+FAMILIES = {"sherpa_omnilingual": SherpaOmnilingual, "onnx_w2vbert": OnnxW2vBert, "onnx_nemo_ctc": OnnxNemoCtc, "hf_w2vbert": HfW2vBert,
             "hf_whisper": HfWhisper, "nemo_ctc": NemoCtc, "nemo_rnnt": NemoRnnt}
 
 
