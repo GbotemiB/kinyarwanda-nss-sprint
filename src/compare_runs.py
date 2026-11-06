@@ -86,8 +86,10 @@ def per_speaker(base, tuned):
         b, t = base[base["speaker_id"] == spk], tuned[tuned["speaker_id"] == spk]
         refs = list(b["ref_n"])
         wb, wt = jiwer.wer(refs, list(b["pred_n"])) * 100, jiwer.wer(refs, list(t["pred_n"])) * 100
+        cb, ct = jiwer.wer(list(b["ref_c"]), list(b["pred_c"])) * 100, jiwer.wer(list(t["ref_c"]), list(t["pred_c"])) * 100
         rows.append({"speaker": spk, "severity": b["severity"].iloc[0] if "severity" in b else "", "clips": len(b),
-                     "WER_before": round(wb, 1), "WER_after": round(wt, 1), "change": round(wt - wb, 1)})
+                     "WER_before": round(wb, 1), "WER_after": round(wt, 1), "change": round(wt - wb, 1),
+                     "WER_cdli_before": round(cb, 1), "WER_cdli_after": round(ct, 1), "change_cdli": round(ct - cb, 1)})
     return pd.DataFrame(rows)
 
 
@@ -108,16 +110,21 @@ def compare(base, tuned, n_boot=2000):
         te, tl = clip_errors(t[ref_col], t["pred_n"], level)
         boot["WER" if level == "word" else "CER"] = bootstrap_change(b["speaker_id"], be, bl, te, tl, n_boot)
     # The same change under the CDLI-style normaliser (the numbers we compare with CDLI), and where the errors come from.
-    be, bl = clip_errors(b["ref_c"], b["pred_c"], "word")
-    te, tl = clip_errors(t["ref_c"], t["pred_c"], "word")
-    boot_cdli = bootstrap_change(b["speaker_id"], be, bl, te, tl, n_boot)
+    # Pooled WER and CER are error sums over reference lengths. The per-utterance WER is a mean, so its "lengths" are ones.
+    boot_cdli = {}
+    for key, level in (("WER", "word"), ("CER", "char")):
+        be, bl = clip_errors(b["ref_c"], b["pred_c"], level)
+        te, tl = clip_errors(t["ref_c"], t["pred_c"], level)
+        boot_cdli[key] = bootstrap_change(b["speaker_id"], be, bl, te, tl, n_boot)
+    ones = np.ones(len(b))
+    boot_cdli["utt_WER"] = bootstrap_change(b["speaker_id"], b["utt_wer_c"].to_numpy(), ones, t["utt_wer_c"].to_numpy(), ones, n_boot)
     breakdown = pd.DataFrame({"before": error_breakdown(b["ref_c"], b["pred_c"]), "after": error_breakdown(t["ref_c"], t["pred_c"])})
     by_length = None
     if "audio_length" in b:
         by_length = pd.concat({"before": deletions_by_length(b, "ref_c", "pred_c"), "after": deletions_by_length(t, "ref_c", "pred_c")}, axis=1)
     better = (t["utt_wer"] < b["utt_wer"]).sum(), (t["utt_wer"] > b["utt_wer"]).sum()
     return {"overall": overall, "by_prompt_type": kinds, "by_severity": severity,
-            "per_speaker": per_speaker(b, t), "bootstrap": boot, "bootstrap_cdli_wer": boot_cdli, "breakdown": breakdown,
+            "per_speaker": per_speaker(b, t), "bootstrap": boot, "bootstrap_cdli": boot_cdli, "breakdown": breakdown,
             "deletions_by_length": by_length, "clips_better_worse": better, "n": len(b)}
 
 
@@ -152,8 +159,8 @@ def main(a):
     for k, v in r["bootstrap"].items():
         print(f"{k} change (tuned minus baseline): {v['change']:+.1f} points, 95% interval {v['low']:+.1f} to {v['high']:+.1f}, "
               f"tuned better in {v['share_better']}% of resamples (speakers resampled, then clips)")
-    v = r["bootstrap_cdli_wer"]
-    print(f"WER change with the CDLI-style normaliser: {v['change']:+.1f} points, 95% interval {v['low']:+.1f} to {v['high']:+.1f}")
+    for k, v in r["bootstrap_cdli"].items():
+        print(f"{k} change with the CDLI-style normaliser: {v['change']:+.1f} points, 95% interval {v['low']:+.1f} to {v['high']:+.1f}")
     print(f"\nError breakdown, CDLI-style (percent of reference words or characters):\n{r['breakdown'].to_string()}")
     if r["deletions_by_length"] is not None:
         print(f"\nWord deletions by clip length in seconds:\n{r['deletions_by_length'].to_string()}")

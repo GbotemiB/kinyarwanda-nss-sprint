@@ -75,6 +75,7 @@ MODELS = {
         "family": "hf_whisper",
         "repo": "leophill/whisper-large-v3-sn-kinyarwanda",  # full large-v3 (32 decoder layers), 6.2 GB
         "files": [],
+        "language": "sn",  # trained with the Shona token as a stand-in for Kinyarwanda (model card), not Swahili
     },
     "whisper-ky-cdli": {
         "family": "hf_whisper",
@@ -319,7 +320,7 @@ class HfW2vBert:
 class HfWhisper:
     """A Whisper model run with transformers. fp16 on cuda (fp32 if paths has "fp32"), fp32 on mps and cpu. Greedy decoding."""
 
-    LANGUAGE = "sw"  # CDLI decodes Kinyarwanda with the Swahili language token
+    LANGUAGE = "sw"  # CDLI decodes Kinyarwanda with the Swahili language token. A registry "language" entry replaces it
     MAX_NEW_TOKENS = 444  # Whisper's limit of 448 minus the 4 prompt tokens. CDLI's pooled WER includes loops this long
 
     def __init__(self, paths, num_threads, device):
@@ -336,7 +337,8 @@ class HfWhisper:
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(
             paths["repo"], dtype=dtype, low_cpu_mem_usage=True).to(self.device).eval()
         gc = self.model.generation_config
-        gc.language, gc.task, gc.num_beams, gc.do_sample = self.LANGUAGE, "transcribe", 1, False
+        self.language = paths["language"] if "language" in paths else self.LANGUAGE
+        gc.language, gc.task, gc.num_beams, gc.do_sample = self.language, "transcribe", 1, False
         self.dtype = dtype
         self.last_raw, self.last_fixed = [], []  # plain greedy text, and whether the loop fix was used
 
@@ -431,6 +433,8 @@ def load_model(name, num_threads=4, device=None, fp32=False, repo=None):
     paths = {"repo": repo or spec["repo"], **download(name)}
     if "quantize" in spec:
         paths["quantize"] = spec["quantize"]
+    if "language" in spec:
+        paths["language"] = spec["language"]
     if fp32:
         paths["fp32"] = True
     return FAMILIES[spec["family"]](paths, num_threads, device)

@@ -105,7 +105,9 @@ def test_compare_reports_the_improvement_by_speaker_and_prompt_type(monkeypatch)
     assert set(r["by_prompt_type"].index) == {"text prompt", "picture prompt"}
     assert r["clips_better_worse"] == (4, 0)
     assert r["bootstrap"]["WER"]["change"] < 0
-    assert r["bootstrap_cdli_wer"]["change"] < 0
+    assert r["bootstrap_cdli"]["WER"]["change"] < 0 and r["bootstrap_cdli"]["CER"]["change"] < 0
+    assert r["bootstrap_cdli"]["utt_WER"]["change"] == -37.5   # utterance WER 0.75 -> 0.375 on average (speaker s1 fixed)
+    assert ps.loc["s1", "change_cdli"] < 0 and ps.loc["s2", "change_cdli"] == 0
     assert r["breakdown"].loc["word_del", "before"] == 75.0 and r["breakdown"].loc["word_del", "after"] == 37.5
     assert r["deletions_by_length"].loc["(0, 8]", ("before", "word_del")] == 75.0
 

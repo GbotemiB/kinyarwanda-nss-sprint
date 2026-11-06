@@ -200,6 +200,20 @@ def test_load_model_passes_fp32_only_when_asked(monkeypatch):
     assert "fp32" not in seen[0] and seen[1]["fp32"] is True
 
 
+def test_load_model_passes_the_whisper_language_of_the_registry(monkeypatch):
+    seen = []
+
+    class Recorder:
+        def __init__(self, paths, num_threads, device):
+            seen.append(paths)
+
+    monkeypatch.setitem(models.FAMILIES, "hf_whisper", Recorder)
+    models.load_model("whisper-ky-leophill")
+    models.load_model("whisper-ky-cdli")
+    assert seen[0]["language"] == "sn"      # leophill was trained with the Shona token
+    assert "language" not in seen[1]        # CDLI models keep the Swahili default
+
+
 def test_append_result_writes_header_once(tmp_path):
     path = tmp_path / "out.csv"
     row = {c: 1 for c in smoke_models.CSV_COLUMNS}
