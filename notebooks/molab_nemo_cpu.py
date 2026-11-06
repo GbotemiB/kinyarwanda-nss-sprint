@@ -91,11 +91,17 @@ def _(gh_token, go, hf_token, mo, os):
 
 
 @app.cell
-def _(BRANCH, REPO, WORK, os, sh, tokens_ready):
+def _(BRANCH, REPO, WORK, os, sh, time, tokens_ready):
     assert tokens_ready
     WORK.mkdir(parents=True, exist_ok=True)
     repo_dir = WORK / "repo"
     _url = f"https://{os.environ['GITHUB_TOKEN']}@github.com/{REPO}.git"
+    if repo_dir.exists() and not (repo_dir / ".git").exists():
+        # A folder without .git (an interrupted clone, or files that molab restored without it): git fetch fails there. Keep the
+        # folder (it may hold outputs), move it out of the way and clone again.
+        _aside = repo_dir.with_name(f"repo_no_git_{int(time.time())}")
+        repo_dir.rename(_aside)
+        print(f"{repo_dir} had no .git folder, moved it to {_aside}")
     if not repo_dir.exists():
         sh(["git", "clone", "-q", "-b", BRANCH, _url, str(repo_dir)])
         sh(["git", "-C", str(repo_dir), "remote", "set-url", "origin", f"https://github.com/{REPO}.git"])
