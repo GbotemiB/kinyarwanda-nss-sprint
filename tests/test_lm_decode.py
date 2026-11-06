@@ -21,9 +21,9 @@ def test_best_setting_takes_the_lowest_wer_and_the_first_on_a_tie():
         ld.best_setting([])
 
 
-def test_pieces_to_labels_renames_the_unknown_token_and_adds_the_blank_last():
+def test_pieces_to_labels_keeps_the_tokens_and_adds_the_blank_last():
     labels = ld.pieces_to_labels(["<unk>", "▁mu", "ha"])
-    assert labels == ["⁇", "▁mu", "ha", ""]
+    assert labels == ["<unk>", "▁mu", "ha", ""]
 
 
 def _logprobs(ids, n_labels):

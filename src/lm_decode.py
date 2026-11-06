@@ -12,7 +12,7 @@ import pandas as pd
 import scoring
 import zero_shot
 
-UNK_LABEL = "⁇"      # the label pyctcdecode uses for an unknown token
+UNK_LABEL = "<unk>"  # the unknown token of NeMo's sentencepiece models (pyctcdecode recognises this name itself)
 WORD_MARK = "▁"      # the sentencepiece mark for the start of a word
 
 
@@ -28,9 +28,9 @@ def best_setting(rows):
 
 
 def pieces_to_labels(pieces):
-    """The label list pyctcdecode needs from the sentencepiece tokens of a NeMo CTC model: the unknown token gets pyctcdecode's name,
-    and the blank (the last output of the model) is the empty label."""
-    return [UNK_LABEL if p == "<unk>" else p for p in pieces] + [""]
+    """The label list pyctcdecode needs from the sentencepiece tokens of a NeMo CTC model: the tokens as they are (pyctcdecode turns
+    "<unk>" into its own unknown token; renaming it first makes pyctcdecode miss it), and the blank (the last output) as the empty label."""
+    return list(pieces) + [""]
 
 
 def greedy_text(logprobs, labels):

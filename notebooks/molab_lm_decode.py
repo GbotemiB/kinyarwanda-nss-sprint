@@ -286,7 +286,9 @@ def _(BEAM_WIDTH, PROCESSES, clips, greedy, labels, lm_decode, logprobs):
         _refs, _plain), lm_decode.pooled_wer(_refs, greedy["validation"])
     print(
         f"dev, no language model: beam search {_wer_beam:.1f}%, greedy {_wer_greedy:.1f}%")
-    for _r, _g, _b in list(zip(_refs, greedy["validation"], _plain))[:2]:
+    _differ = [(_r, _g, _b) for _r, _g, _b in zip(_refs, greedy["validation"], _plain) if _g != _b]
+    print(f"{len(_differ)} of {len(_refs)} clips differ between greedy and beam search. The first 5:")
+    for _r, _g, _b in _differ[:5]:
         print("  ref   :", _r, "\n  greedy:", _g, "\n  beam  :", _b)
     assert abs(
         _wer_beam - _wer_greedy) < 3.0, "beam search without a language model is far from greedy: check the labels"
