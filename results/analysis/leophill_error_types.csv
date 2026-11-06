@@ -1,0 +1,21 @@
+group,system,group_by,sub_near,sub_mid,sub_far,deletion,insertion,total
+Mild,whisper-ky-leophill,severity,9.3,7.0,10.7,5.9,6.7,39.6
+Moderate,whisper-ky-leophill,severity,10.4,9.0,11.7,6.4,10.3,47.7
+Severe,whisper-ky-leophill,severity,9.4,6.6,13.4,5.0,12.4,46.8
+picture prompt,whisper-ky-leophill,prompt_type,9.7,7.2,11.0,4.6,9.1,41.7
+text prompt,whisper-ky-leophill,prompt_type,8.8,8.1,15.7,11.9,9.4,53.9
+Mild,whisper-ky-cdli,severity,10.6,8.3,12.3,8.3,4.0,43.4
+Moderate,whisper-ky-cdli,severity,9.2,6.7,7.5,8.6,5.4,37.4
+Severe,whisper-ky-cdli,severity,8.2,5.8,9.6,6.6,5.9,36.0
+picture prompt,whisper-ky-cdli,prompt_type,10.3,7.7,11.3,7.2,4.8,41.3
+text prompt,whisper-ky-cdli,prompt_type,5.6,4.3,5.2,11.9,5.4,32.5
+Mild,nemo-ctc-lr1e-4-lm-mix,severity,8.9,5.6,8.5,9.9,3.7,36.5
+Moderate,nemo-ctc-lr1e-4-lm-mix,severity,9.4,4.6,6.4,8.4,4.9,33.7
+Severe,nemo-ctc-lr1e-4-lm-mix,severity,9.2,5.4,9.9,6.8,7.7,39.0
+picture prompt,nemo-ctc-lr1e-4-lm-mix,prompt_type,9.8,5.6,8.7,7.9,5.3,37.4
+text prompt,nemo-ctc-lr1e-4-lm-mix,prompt_type,5.3,3.5,6.4,12.7,4.2,32.1
+Mild,w2vbert-ky-ft-3ep,severity,11.3,7.5,8.6,7.8,3.6,38.7
+Moderate,w2vbert-ky-ft-3ep,severity,11.4,7.4,6.3,9.0,3.5,37.6
+Severe,w2vbert-ky-ft-3ep,severity,10.2,6.7,10.0,7.3,5.5,39.7
+picture prompt,w2vbert-ky-ft-3ep,prompt_type,11.5,7.2,8.4,6.7,4.4,38.2
+text prompt,w2vbert-ky-ft-3ep,prompt_type,8.5,7.1,8.9,14.4,2.7,41.5

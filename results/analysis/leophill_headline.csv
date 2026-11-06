@@ -1,0 +1,5 @@
+system,clips,WER,WER_low,WER_high,CER,CER_low,CER_high,utt_WER,utt_WER_low,utt_WER_high
+whisper-ky-leophill,1169,43.6,37.4,50.7,15.3,12.6,18.3,46.5,40.2,52.9
+whisper-ky-cdli,1169,39.9,34.2,46.2,13.7,10.5,17.1,38.4,33.1,44.2
+nemo-ctc-lr1e-4-lm-mix,1169,36.6,32.7,41.1,13.2,10.4,16.5,36.9,33.0,41.5
+w2vbert-ky-ft-3ep,1169,38.7,33.4,45.2,11.7,9.0,14.8,40.6,34.6,46.8
