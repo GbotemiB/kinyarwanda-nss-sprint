@@ -34,8 +34,11 @@ def _(Path, os):
     REPO = "GbotemiB/kinyarwanda-nss-sprint"
     # True: 20 clips per split and one setting. False: dev and test in full, the full grid
     SMOKE = True
-    # the public fine-tuned NeMo CTC model (best.nemo)
-    MODEL_HUB = "oluwagbotty/nemo-ctc-lr1e-4"
+    # Which fine-tuned CTC model to decode: "nemo" (NeMo Conformer-CTC, subword tokens) or "w2vbert" (w2v-BERT, characters).
+    MODEL_KIND = "w2vbert"
+    # Hub repo of the model, and BASE: the name of its saved greedy test results in results/zero_shot (check 1 and the comparison).
+    MODEL_HUB, BASE = {"nemo": ("oluwagbotty/nemo-ctc-lr1e-4", "nemo-ctc-lr1e-4"),
+                       "w2vbert": ("oluwagbotty/w2vbert-ky-ft-3ep", "w2vbert-ky-ft-3ep")}[MODEL_KIND]
     # private repo with cv_5gram.bin and mix_5gram.bin, and where the results go
     LM_HUB = "oluwagbotty/kinyarwanda-ngram-lms"
     LM_NAMES = ["cv", "mix"]
@@ -51,10 +54,13 @@ def _(Path, os):
     else:
         # Second, finer grid around the first run's choice (alpha 0.3, beta 0.0; the first grid was alphas 0, 0.3, 0.6, 1.0, 1.5 and
         # betas 0, 1, 2, 3, and beta 0 was its edge). SUFFIX keeps this run's files apart from the first run's on the Hub.
-        N_CLIPS, ALPHAS, BETAS, SUFFIX = None, [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5], [-1.0, -0.5, 0.0, 0.5, 1.0], "-fine"
+        if MODEL_KIND == "nemo":
+            N_CLIPS, ALPHAS, BETAS, SUFFIX = None, [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5], [-1.0, -0.5, 0.0, 0.5, 1.0], "-fine"
+        else:  # first run for w2v-BERT: a broad grid, since its best weights may differ from NeMo's
+            N_CLIPS, ALPHAS, BETAS, SUFFIX = None, [0.0, 0.2, 0.3, 0.5, 0.7, 1.0], [-1.0, 0.0, 1.0, 2.0], ""
     _here = Path.cwd()
     WORK = (_here if os.access(_here, os.W_OK) else Path("/tmp")) / "work"
-    return (ALPHAS, BEAM_WIDTH, BETAS, BRANCH, KENLM_COMMIT, LM_HUB, LM_NAMES, MODEL_HUB, N_CLIPS, PROCESSES, REPO, SMOKE, SUFFIX,
+    return (ALPHAS, BASE, BEAM_WIDTH, BETAS, BRANCH, KENLM_COMMIT, LM_HUB, LM_NAMES, MODEL_HUB, MODEL_KIND, N_CLIPS, PROCESSES, REPO, SMOKE, SUFFIX,
             TRAIN_WEIGHT, TUNE_ON, WORK)
 
 
@@ -143,7 +149,7 @@ def _(BRANCH, REPO, WORK, os, sh, sys, time, tokens_ready):
 
 
 @app.cell
-def _(WORK, metadata, repo_dir, sh, sys):
+def _(MODEL_KIND, WORK, metadata, repo_dir, sh, sys):
     assert repo_dir.exists()
     # Hold the installed torch builds fixed (a pip install that swaps torch could drop Blackwell support), then NeMo and the decoder.
     _pins = []
@@ -154,8 +160,9 @@ def _(WORK, metadata, repo_dir, sh, sys):
             pass
     constraints = WORK / "constraints.txt"
     constraints.write_text("\n".join(_pins) + "\n")
-    sh([sys.executable, "-m", "pip", "install", "-q", "-c",
-       str(constraints), "Cython", "packaging", "nemo_toolkit[asr]"])
+    if MODEL_KIND == "nemo":  # w2v-BERT needs only transformers (installed below)
+        sh([sys.executable, "-m", "pip", "install", "-q", "-c",
+           str(constraints), "Cython", "packaging", "nemo_toolkit[asr]"])
     # pyctcdecode asks for numpy<2. On Python 3.13 that makes pip build numpy 1.26 from source, and the build fails. So it goes in with
     # --no-deps, with its two other requirements added by hand. It runs fine with the newer numpy that NeMo already installed.
     sh([sys.executable, "-m", "pip", "install", "-q",
@@ -216,7 +223,7 @@ def _(LM_HUB, LM_NAMES, TRAIN_WEIGHT, kenlm_ready, os, repo_dir, sh, sys):
 
 
 @app.cell
-def _(MODEL_HUB, N_CLIPS, constraints, os, repo_dir):
+def _(MODEL_HUB, MODEL_KIND, N_CLIPS, constraints, os, repo_dir):
     assert constraints.exists()
     import config
     import data
@@ -232,45 +239,54 @@ def _(MODEL_HUB, N_CLIPS, constraints, os, repo_dir):
         clips[_split] = ([m for m, _ in _pairs], [a for _, a in _pairs])
         print(f"{_split}: {len(_pairs)} clips")
     from huggingface_hub import hf_hub_download as _download
+    from huggingface_hub import snapshot_download as _snapshot
 
-    _weights = _download(MODEL_HUB, "best.nemo", token=os.environ["HF_TOKEN"])
-    nemo = models.NemoCtc({"repo": _weights}, 4, "cuda")
-    return clips, config, data, lm_decode, models, nemo
+    if MODEL_KIND == "nemo":
+        _weights = _download(MODEL_HUB, "best.nemo", token=os.environ["HF_TOKEN"])
+        ctc_model = models.NemoCtc({"repo": _weights}, 4, "cuda")
+    else:  # the best checkpoint sits in the best/ folder of the Hub repo
+        _folder = _snapshot(MODEL_HUB, allow_patterns=["best/*"], token=os.environ["HF_TOKEN"])
+        ctc_model = models.HfW2vBert({"repo": os.path.join(_folder, "best")}, 4, "cuda")
+    return clips, config, data, lm_decode, models, ctc_model
 
 
 @app.cell
-def _(clips, lm_decode, nemo, time):
+def _(MODEL_KIND, clips, ctc_model, lm_decode, time):
     # Log probabilities, once per clip. Everything after this decodes from these arrays.
     logprobs = {}
     for _split, (_metas, _arrays) in clips.items():
         _t0 = time.time()
-        logprobs[_split] = lm_decode.get_logprobs(nemo.model, _arrays)
-        print(
-            f"{_split}: log probabilities of {len(_arrays)} clips in {time.time() - _t0:.0f} s, output size {logprobs[_split][0].shape[1]}")
-    labels = lm_decode.model_labels(
-        nemo.model, logprobs["validation"][0].shape[1])
-    assert len(
-        labels) == logprobs["validation"][0].shape[1], "labels and model output do not match"
-    print("first labels:", labels[:8],
-          "| last label (blank):", repr(labels[-1]))
+        if MODEL_KIND == "nemo":
+            logprobs[_split] = lm_decode.get_logprobs(ctc_model.model, _arrays)
+        else:
+            logprobs[_split] = lm_decode.hf_logprobs(ctc_model.model, ctc_model.processor, _arrays)
+        print(f"{_split}: log probabilities of {len(_arrays)} clips in {time.time() - _t0:.0f} s, output size {logprobs[_split][0].shape[1]}")
+    _size = logprobs["validation"][0].shape[1]
+    if MODEL_KIND == "nemo":
+        labels = lm_decode.model_labels(ctc_model.model, _size)
+    else:
+        _tok = ctc_model.processor.tokenizer
+        labels = lm_decode.w2v_labels(_tok.get_vocab(), _tok.pad_token)
+    assert len(labels) == _size, "labels and model output do not match"
+    print("labels:", labels[:12], "... blank at index", labels.index(""))
     return labels, logprobs
 
 
 @app.cell
-def _(clips, labels, lm_decode, logprobs, repo_dir):
+def _(BASE, clips, labels, lm_decode, logprobs, repo_dir):
     import pandas as pd
 
     # Check 1: our greedy decoding of the log probabilities must give the text that the earlier NeMo run saved (results/zero_shot).
     # If the labels were in the wrong order, this fails here and not as a bad language model result later.
     _saved = pd.read_csv(repo_dir / "results" / "zero_shot" /
-                         "nemo-ctc-lr1e-4.csv", keep_default_na=False).set_index("audio_id")
+                         f"{BASE}.csv", keep_default_na=False).set_index("audio_id")
     _metas = clips["test"][0]
     _mine = [lm_decode.greedy_text(lp, labels) for lp in logprobs["test"]]
     _theirs = [_saved.loc[m["audio_id"], "prediction_raw"] for m in _metas]
     _gap = lm_decode.pooled_wer(_theirs, _mine)
     print(
-        f"greedy text of this notebook against the saved NeMo text, WER between them: {_gap:.2f}% on {len(_metas)} test clips")
-    assert _gap < 2.0, "the greedy text differs from the saved NeMo text: the label list is probably wrong"
+        f"greedy text of this notebook against the saved greedy text ({BASE}), WER between them: {_gap:.2f}% on {len(_metas)} test clips")
+    assert _gap < 2.0, "the greedy text differs from the saved greedy text: the label list is probably wrong"
     greedy = {split: [lm_decode.greedy_text(
         lp, labels) for lp in logprobs[split]] for split in logprobs}
     return greedy, pd
@@ -344,7 +360,7 @@ def _(ALPHAS, BEAM_WIDTH, BETAS, LM_NAMES, PROCESSES, SUFFIX, TUNE_ON, beam_chec
 
 
 @app.cell
-def _(BEAM_WIDTH, PROCESSES, SUFFIX, chosen, clips, corpus_files, data, greedy, labels, lm_decode, lm_paths, logprobs, pd, time,
+def _(BASE, BEAM_WIDTH, PROCESSES, SUFFIX, chosen, clips, corpus_files, data, greedy, labels, lm_decode, lm_paths, logprobs, pd, time,
       tuning_done):
     import scoring
     import zero_shot
@@ -363,7 +379,7 @@ def _(BEAM_WIDTH, PROCESSES, SUFFIX, chosen, clips, corpus_files, data, greedy, 
         _texts = lm_decode.decode_batch(
             _decoder, logprobs["test"], BEAM_WIDTH, PROCESSES)
         _seconds = time.time() - _t0
-        _label = f"nemo-ctc-lr1e-4-lm-{_name}{SUFFIX}"
+        _label = f"{BASE}-lm-{_name}{SUFFIX}"
         _frame = lm_decode.result_frame(_metas, _texts, _seconds / len(_texts))
         _path = zero_shot.OUT_DIR / f"{_label}.csv"
         _path.parent.mkdir(parents=True, exist_ok=True)
@@ -389,13 +405,13 @@ def _(BEAM_WIDTH, PROCESSES, SUFFIX, chosen, clips, corpus_files, data, greedy, 
 
 
 @app.cell
-def _(SUFFIX, repo_dir, sh, sys, test_files):
+def _(BASE, SUFFIX, repo_dir, sh, sys, test_files):
     # The change against greedy decoding with a speaker bootstrap, error breakdown and deletions by clip length.
     # The baseline is the committed per-clip file of the same model. In the smoke mode only 20 clips are shared, so the interval means nothing.
     for _name, _path in test_files.items():
         print(f"\n===== language model {_name} against greedy =====")
-        sh([sys.executable, "src/compare_runs.py", "--baseline", "results/zero_shot/nemo-ctc-lr1e-4.csv", "--tuned", str(_path),
-            "--label", f"nemo-ctc-lm-{_name}{SUFFIX}"], cwd=str(repo_dir))
+        sh([sys.executable, "src/compare_runs.py", "--baseline", f"results/zero_shot/{BASE}.csv", "--tuned", str(_path),
+            "--label", f"{BASE}-lm-{_name}{SUFFIX}"], cwd=str(repo_dir))
     compare_done = True
     return (compare_done,)
 

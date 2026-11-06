@@ -13,6 +13,7 @@ import scoring
 import zero_shot
 
 UNK_LABEL = "<unk>"  # the unknown token of NeMo's sentencepiece models (pyctcdecode recognises this name itself)
+UNK_LABELS = {UNK_LABEL, "[UNK]", "<UNK>"}  # unknown tokens of the NeMo and Hugging Face vocabularies; greedy decoding drops them
 WORD_MARK = "▁"      # the sentencepiece mark for the start of a word
 
 
@@ -34,11 +35,12 @@ def pieces_to_labels(pieces):
 
 
 def greedy_text(logprobs, labels):
-    """Greedy CTC decoding: the best token per frame, repeats merged, blanks and unknown tokens dropped. `labels` ends with the blank."""
-    blank = len(labels) - 1
+    """Greedy CTC decoding: the best token per frame, repeats merged, blanks and unknown tokens dropped. The blank is the empty label
+    (last for NeMo, first for w2v-BERT). Word starts are sentencepiece marks (NeMo) or spaces (w2v-BERT)."""
+    blank = labels.index("")
     best = np.argmax(logprobs, axis=-1)
     kept = [int(t) for i, t in enumerate(best) if t != blank and (i == 0 or t != best[i - 1])]
-    text = "".join("" if labels[t] == UNK_LABEL else labels[t] for t in kept).replace(WORD_MARK, " ")
+    text = "".join("" if labels[t] in UNK_LABELS else labels[t] for t in kept).replace(WORD_MARK, " ")
     return " ".join(text.split())
 
 
@@ -81,6 +83,31 @@ def model_labels(model, n_outputs):
     except AttributeError:  # a tokenizer wrapper without ids_to_tokens: ask the sentencepiece processor directly
         pieces = [tokenizer.tokenizer.id_to_piece(i) for i in range(n_outputs - 1)]
     return pieces_to_labels(pieces)
+
+
+def w2v_labels(vocab, pad_token, word_delimiter="|"):
+    """The label list pyctcdecode needs from a Hugging Face CTC tokenizer vocabulary ({token: id}): in id order, the padding token
+    (the CTC blank) as the empty label and the word delimiter as a space."""
+    assert sorted(vocab.values()) == list(range(len(vocab))), "vocabulary ids must be 0 to n-1"
+    labels = [""] * len(vocab)
+    for token, i in vocab.items():
+        labels[i] = "" if token == pad_token else " " if token == word_delimiter else token
+    assert labels.count("") == 1, "exactly one blank (the padding token) is needed"
+    return labels
+
+
+def hf_logprobs(model, processor, arrays):
+    """Log probabilities (frames x outputs, float32 numpy) of a Hugging Face CTC model, one clip at a time on the model's device."""
+    import torch
+
+    device = next(model.parameters()).device
+    out = []
+    with torch.inference_mode():
+        for audio in arrays:
+            features = processor(np.asarray(audio, dtype=np.float32), sampling_rate=16000, return_tensors="pt").to(device)
+            logits = model(**features).logits[0].float()
+            out.append(torch.log_softmax(logits, dim=-1).cpu().numpy())
+    return out
 
 
 def get_logprobs(model, arrays):

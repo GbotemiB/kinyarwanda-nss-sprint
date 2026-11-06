@@ -75,3 +75,16 @@ def test_result_frame_has_the_columns_of_the_other_result_files():
     assert df.loc[0, "reference"] == "mu muhanda" and df.loc[0, "prediction"] == df.loc[0, "prediction_raw"] == "mu muhanda"
     with pytest.raises(AssertionError, match="one text per clip"):
         ld.result_frame([meta], [])
+
+
+def test_w2v_labels_put_the_blank_and_the_space_in_id_order():
+    vocab = {"[PAD]": 0, "[UNK]": 1, "|": 2, "a": 3, "b": 4}
+    assert ld.w2v_labels(vocab, "[PAD]") == ["", "[UNK]", " ", "a", "b"]
+    with pytest.raises(AssertionError, match="ids"):
+        ld.w2v_labels({"[PAD]": 0, "a": 2}, "[PAD]")
+
+
+def test_greedy_text_works_with_a_character_vocabulary_and_the_blank_first():
+    labels = ld.w2v_labels({"[PAD]": 0, "[UNK]": 1, "|": 2, "m": 3, "u": 4}, "[PAD]")
+    lp = _logprobs([3, 4, 0, 2, 3, 3, 0, 3, 4, 1, 2], len(labels))     # m u _ | m m _ m u [UNK] |
+    assert ld.greedy_text(lp, labels) == "mu mmu"
