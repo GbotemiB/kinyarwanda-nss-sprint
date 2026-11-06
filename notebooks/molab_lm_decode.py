@@ -100,7 +100,7 @@ def _(gh_token, go, hf_token, mo, os):
 
 
 @app.cell
-def _(BRANCH, REPO, WORK, os, sh, tokens_ready):
+def _(BRANCH, REPO, WORK, os, sh, sys, tokens_ready):
     assert tokens_ready
     WORK.mkdir(parents=True, exist_ok=True)
     repo_dir = WORK / "repo"
@@ -113,6 +113,10 @@ def _(BRANCH, REPO, WORK, os, sh, tokens_ready):
         sh(["git", "-C", str(repo_dir), "checkout", "-q", "-B", BRANCH, "FETCH_HEAD"])
     sh(["git", "-C", str(repo_dir), "log", "--oneline", "-3"])
     os.environ["PYTHONPATH"] = str(repo_dir / "src")  # molab's Python does not put the script's folder on the import path
+    # This notebook imports our modules itself (config, data, scoring, ...), so the notebook's own Python needs the folder too, and first.
+    # Without it marimo offers to install PyPI packages with the same names. If it ever asks to install config, data or scoring, decline.
+    if str(repo_dir / "src") not in sys.path:
+        sys.path.insert(0, str(repo_dir / "src"))
     return (repo_dir,)
 
 
@@ -154,7 +158,8 @@ command -v pixi >/dev/null || (curl -fsSL https://pixi.sh/install.sh | bash)
 export PATH="$HOME/.pixi/bin:$PATH"
 mkdir -p {WORK}/kenlm_py_env && cd {WORK}/kenlm_py_env
 [ -f pixi.toml ] || pixi init . -c conda-forge
-pixi add cxx-compiler
+pixi add cxx-compiler make cmake libboost-devel zlib bzip2 xz eigen
+export CMAKE_POLICY_VERSION_MINIMUM=3.5
 curl -fsSL https://github.com/kpu/kenlm/archive/{KENLM_COMMIT}.tar.gz -o kenlm.tar.gz
 pixi run {sys.executable} -m pip install -q -c {constraints} ./kenlm.tar.gz
 """
