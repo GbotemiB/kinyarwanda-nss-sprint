@@ -32,18 +32,25 @@ def _(Path, os):
     # SETTINGS
     BRANCH = "feat/nemo-kaggle"
     REPO = "GbotemiB/kinyarwanda-nss-sprint"
-    SMOKE = True                                     # True: 20 clips per split and one setting. False: dev and test in full, the full grid
-    MODEL_HUB = "oluwagbotty/nemo-ctc-lr1e-4"        # the public fine-tuned NeMo CTC model (best.nemo)
-    LM_HUB = "oluwagbotty/kinyarwanda-ngram-lms"     # private repo with cv_5gram.bin and mix_5gram.bin, and where the results go
+    # True: 20 clips per split and one setting. False: dev and test in full, the full grid
+    SMOKE = True
+    # the public fine-tuned NeMo CTC model (best.nemo)
+    MODEL_HUB = "oluwagbotty/nemo-ctc-lr1e-4"
+    # private repo with cv_5gram.bin and mix_5gram.bin, and where the results go
+    LM_HUB = "oluwagbotty/kinyarwanda-ngram-lms"
     LM_NAMES = ["cv", "mix"]
-    TRAIN_WEIGHT = 20                                # as in molab_kenlm.py: the mix corpus repeats the train transcripts this many times
-    KENLM_COMMIT = "4cb443e60b7bf2c0ddf3c745378f76cb59e254e5"   # the same KenLM commit as molab_kenlm.py (for the Python module)
-    TUNE_ON = "picture prompt"                       # the dev clips used to choose alpha and beta
+    # as in molab_kenlm.py: the mix corpus repeats the train transcripts this many times
+    TRAIN_WEIGHT = 20
+    # the same KenLM commit as molab_kenlm.py (for the Python module)
+    KENLM_COMMIT = "4cb443e60b7bf2c0ddf3c745378f76cb59e254e5"
+    # the dev clips used to choose alpha and beta
+    TUNE_ON = "picture prompt"
     BEAM_WIDTH, PROCESSES = 100, 16
     if SMOKE:
         N_CLIPS, ALPHAS, BETAS, SUFFIX = 20, [0.5], [1.0], "-smoke"
     else:
-        N_CLIPS, ALPHAS, BETAS, SUFFIX = None, [0.0, 0.3, 0.6, 1.0, 1.5], [0.0, 1.0, 2.0, 3.0], ""
+        N_CLIPS, ALPHAS, BETAS, SUFFIX = None, [
+            0.0, 0.3, 0.6, 1.0, 1.5], [0.0, 1.0, 2.0, 3.0], ""
     _here = Path.cwd()
     WORK = (_here if os.access(_here, os.W_OK) else Path("/tmp")) / "work"
     return (ALPHAS, BEAM_WIDTH, BETAS, BRANCH, KENLM_COMMIT, LM_HUB, LM_NAMES, MODEL_HUB, N_CLIPS, PROCESSES, REPO, SMOKE, SUFFIX,
@@ -54,16 +61,19 @@ def _(Path, os):
 def _(os, subprocess, time):
     def sh(cmd, cwd=None):
         """Run a command, print its output as it arrives (tokens are hidden) and fail loudly. Returns the seconds it took."""
-        secrets = [os.environ[k] for k in ("HF_TOKEN", "GITHUB_TOKEN") if k in os.environ and os.environ[k]]
+        secrets = [os.environ[k] for k in (
+            "HF_TOKEN", "GITHUB_TOKEN") if k in os.environ and os.environ[k]]
         start = time.time()
-        proc = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        proc = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, bufsize=1)
         for line in proc.stdout:
             for secret in secrets:
                 line = line.replace(secret, "<token>")
             print(line, end="", flush=True)
         code = proc.wait()
         if code != 0:
-            raise RuntimeError(f"command failed with exit code {code}: {' '.join(cmd[:2])}")
+            raise RuntimeError(
+                f"command failed with exit code {code}: {' '.join(cmd[:2])}")
         return time.time() - start
 
     return (sh,)
@@ -71,8 +81,10 @@ def _(os, subprocess, time):
 
 @app.cell
 def _(mo):
-    hf_token = mo.ui.text(kind="password", label="Hugging Face token (read the CDLI dataset, write to your own repo)", full_width=True)
-    gh_token = mo.ui.text(kind="password", label="GitHub token (read access to the private repo)", full_width=True)
+    hf_token = mo.ui.text(
+        kind="password", label="Hugging Face token (read the CDLI dataset, write to your own repo)", full_width=True)
+    gh_token = mo.ui.text(
+        kind="password", label="GitHub token (read access to the private repo)", full_width=True)
     go = mo.ui.run_button(label="Decode with the language models")
     return gh_token, go, hf_token
 
@@ -92,7 +104,8 @@ def _(SMOKE, gh_token, go, hf_token, mo):
 @app.cell
 def _(gh_token, go, hf_token, mo, os):
     mo.stop(not go.value, mo.md("Waiting for the button."))
-    mo.stop(not (hf_token.value and gh_token.value), mo.md("**Type both tokens first.**"))
+    mo.stop(not (hf_token.value and gh_token.value),
+            mo.md("**Type both tokens first.**"))
     os.environ["HF_TOKEN"] = hf_token.value
     os.environ["GITHUB_TOKEN"] = gh_token.value
     tokens_ready = True
@@ -107,12 +120,14 @@ def _(BRANCH, REPO, WORK, os, sh, sys, tokens_ready):
     _url = f"https://{os.environ['GITHUB_TOKEN']}@github.com/{REPO}.git"
     if not repo_dir.exists():
         sh(["git", "clone", "-q", "-b", BRANCH, _url, str(repo_dir)])
-        sh(["git", "-C", str(repo_dir), "remote", "set-url", "origin", f"https://github.com/{REPO}.git"])
+        sh(["git", "-C", str(repo_dir), "remote", "set-url",
+           "origin", f"https://github.com/{REPO}.git"])
     else:  # a second run in the same session: take the latest commit of the branch
         sh(["git", "-C", str(repo_dir), "fetch", "-q", _url, BRANCH])
         sh(["git", "-C", str(repo_dir), "checkout", "-q", "-B", BRANCH, "FETCH_HEAD"])
     sh(["git", "-C", str(repo_dir), "log", "--oneline", "-3"])
-    os.environ["PYTHONPATH"] = str(repo_dir / "src")  # molab's Python does not put the script's folder on the import path
+    # molab's Python does not put the script's folder on the import path
+    os.environ["PYTHONPATH"] = str(repo_dir / "src")
     # This notebook imports our modules itself (config, data, scoring, ...), so the notebook's own Python needs the folder too, and first.
     # Without it marimo offers to install PyPI packages with the same names. If it ever asks to install config, data or scoring, decline.
     if str(repo_dir / "src") not in sys.path:
@@ -132,10 +147,12 @@ def _(WORK, metadata, repo_dir, sh, sys):
             pass
     constraints = WORK / "constraints.txt"
     constraints.write_text("\n".join(_pins) + "\n")
-    sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "Cython", "packaging", "nemo_toolkit[asr]"])
+    sh([sys.executable, "-m", "pip", "install", "-q", "-c",
+       str(constraints), "Cython", "packaging", "nemo_toolkit[asr]"])
     # pyctcdecode asks for numpy<2. On Python 3.13 that makes pip build numpy 1.26 from source, and the build fails. So it goes in with
     # --no-deps, with its two other requirements added by hand. It runs fine with the newer numpy that NeMo already installed.
-    sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "--no-deps", "pyctcdecode"])
+    sh([sys.executable, "-m", "pip", "install", "-q",
+       "-c", str(constraints), "--no-deps", "pyctcdecode"])
     sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "pygtrie", "hypothesis", "jiwer", "soundfile", "python-dotenv",
         "pandas", "datasets", "huggingface_hub", "pyarrow", "transformers>=4.45"])
     sh([sys.executable, "-c", "import numpy, pyctcdecode; from importlib import metadata; print('numpy', numpy.__version__, '| pyctcdecode', metadata.version('pyctcdecode'))"])
@@ -147,7 +164,8 @@ def _(KENLM_COMMIT, WORK, constraints, sh, sys):
     assert constraints.exists()
     # The Python module of KenLM (pyctcdecode loads the language model through it). It compiles C++ code. First try the compiler molab
     # may already have, then the conda-forge compiler through pixi (the same way molab_kenlm.py builds the command-line programs).
-    _check = [sys.executable, "-c", "import kenlm; print('kenlm python module ok')"]
+    _check = [sys.executable, "-c",
+              "import kenlm; print('kenlm python module ok')"]
     try:
         sh(_check)
     except RuntimeError:
@@ -161,7 +179,12 @@ mkdir -p {WORK}/kenlm_py_env && cd {WORK}/kenlm_py_env
 pixi add cxx-compiler make cmake libboost-devel zlib bzip2 xz eigen
 export CMAKE_POLICY_VERSION_MINIMUM=3.5
 curl -fsSL https://github.com/kpu/kenlm/archive/{KENLM_COMMIT}.tar.gz -o kenlm.tar.gz
-pixi run {sys.executable} -m pip install -q -c {constraints} ./kenlm.tar.gz
+rm -rf kenlm_src && mkdir kenlm_src && tar xzf kenlm.tar.gz -C kenlm_src --strip-components=1
+cd kenlm_src
+# The KenLM source ships python/kenlm.cpp made by Cython 0.29, which does not compile for Python 3.13. Make it again from kenlm.pyx.
+{sys.executable} -m pip install -q -c {constraints} "Cython>=3.1"
+{sys.executable} -m cython -3 --cplus python/kenlm.pyx -o python/kenlm.cpp
+pixi run --manifest-path ../pixi.toml {sys.executable} -m pip install -q -c {constraints} .
 """
         sh(["bash", "-c", _script])
         sh(_check)
@@ -175,9 +198,12 @@ def _(LM_HUB, LM_NAMES, TRAIN_WEIGHT, kenlm_ready, os, repo_dir, sh, sys):
     from huggingface_hub import hf_hub_download
 
     # The two language models from the private repo, and the corpus files (their words are the unigram list for the decoder).
-    lm_paths = {_n: hf_hub_download(LM_HUB, f"{_n}_5gram.bin", token=os.environ["HF_TOKEN"]) for _n in LM_NAMES}
-    sh([sys.executable, "src/lm_corpus.py", "--fetch", "--train_weight", str(TRAIN_WEIGHT)], cwd=str(repo_dir))
-    corpus_files = {"cv": repo_dir / "data" / "lm_text" / "corpus_cv.txt", "mix": repo_dir / "data" / "lm_text" / f"corpus_mix_w{TRAIN_WEIGHT}.txt"}
+    lm_paths = {_n: hf_hub_download(
+        LM_HUB, f"{_n}_5gram.bin", token=os.environ["HF_TOKEN"]) for _n in LM_NAMES}
+    sh([sys.executable, "src/lm_corpus.py", "--fetch",
+       "--train_weight", str(TRAIN_WEIGHT)], cwd=str(repo_dir))
+    corpus_files = {"cv": repo_dir / "data" / "lm_text" / "corpus_cv.txt",
+                    "mix": repo_dir / "data" / "lm_text" / f"corpus_mix_w{TRAIN_WEIGHT}.txt"}
     print({k: str(v) for k, v in lm_paths.items()})
     return corpus_files, lm_paths
 
@@ -212,10 +238,14 @@ def _(clips, lm_decode, nemo, time):
     for _split, (_metas, _arrays) in clips.items():
         _t0 = time.time()
         logprobs[_split] = lm_decode.get_logprobs(nemo.model, _arrays)
-        print(f"{_split}: log probabilities of {len(_arrays)} clips in {time.time() - _t0:.0f} s, output size {logprobs[_split][0].shape[1]}")
-    labels = lm_decode.model_labels(nemo.model, logprobs["validation"][0].shape[1])
-    assert len(labels) == logprobs["validation"][0].shape[1], "labels and model output do not match"
-    print("first labels:", labels[:8], "| last label (blank):", repr(labels[-1]))
+        print(
+            f"{_split}: log probabilities of {len(_arrays)} clips in {time.time() - _t0:.0f} s, output size {logprobs[_split][0].shape[1]}")
+    labels = lm_decode.model_labels(
+        nemo.model, logprobs["validation"][0].shape[1])
+    assert len(
+        labels) == logprobs["validation"][0].shape[1], "labels and model output do not match"
+    print("first labels:", labels[:8],
+          "| last label (blank):", repr(labels[-1]))
     return labels, logprobs
 
 
@@ -225,14 +255,17 @@ def _(clips, labels, lm_decode, logprobs, repo_dir):
 
     # Check 1: our greedy decoding of the log probabilities must give the text that the earlier NeMo run saved (results/zero_shot).
     # If the labels were in the wrong order, this fails here and not as a bad language model result later.
-    _saved = pd.read_csv(repo_dir / "results" / "zero_shot" / "nemo-ctc-lr1e-4.csv", keep_default_na=False).set_index("audio_id")
+    _saved = pd.read_csv(repo_dir / "results" / "zero_shot" /
+                         "nemo-ctc-lr1e-4.csv", keep_default_na=False).set_index("audio_id")
     _metas = clips["test"][0]
     _mine = [lm_decode.greedy_text(lp, labels) for lp in logprobs["test"]]
     _theirs = [_saved.loc[m["audio_id"], "prediction_raw"] for m in _metas]
     _gap = lm_decode.pooled_wer(_theirs, _mine)
-    print(f"greedy text of this notebook against the saved NeMo text, WER between them: {_gap:.2f}% on {len(_metas)} test clips")
+    print(
+        f"greedy text of this notebook against the saved NeMo text, WER between them: {_gap:.2f}% on {len(_metas)} test clips")
     assert _gap < 2.0, "the greedy text differs from the saved NeMo text: the label list is probably wrong"
-    greedy = {split: [lm_decode.greedy_text(lp, labels) for lp in logprobs[split]] for split in logprobs}
+    greedy = {split: [lm_decode.greedy_text(
+        lp, labels) for lp in logprobs[split]] for split in logprobs}
     return greedy, pd
 
 
@@ -240,13 +273,17 @@ def _(clips, labels, lm_decode, logprobs, repo_dir):
 def _(BEAM_WIDTH, PROCESSES, clips, greedy, labels, lm_decode, logprobs):
     # Check 2: the beam search without a language model must stay close to greedy decoding. This checks the BPE labels in pyctcdecode.
     _decoder = lm_decode.build_decoder(labels)
-    _plain = lm_decode.decode_batch(_decoder, logprobs["validation"], BEAM_WIDTH, PROCESSES)
+    _plain = lm_decode.decode_batch(
+        _decoder, logprobs["validation"], BEAM_WIDTH, PROCESSES)
     _refs = [m["transcription"] for m in clips["validation"][0]]
-    _wer_beam, _wer_greedy = lm_decode.pooled_wer(_refs, _plain), lm_decode.pooled_wer(_refs, greedy["validation"])
-    print(f"dev, no language model: beam search {_wer_beam:.1f}%, greedy {_wer_greedy:.1f}%")
+    _wer_beam, _wer_greedy = lm_decode.pooled_wer(
+        _refs, _plain), lm_decode.pooled_wer(_refs, greedy["validation"])
+    print(
+        f"dev, no language model: beam search {_wer_beam:.1f}%, greedy {_wer_greedy:.1f}%")
     for _r, _g, _b in list(zip(_refs, greedy["validation"], _plain))[:2]:
         print("  ref   :", _r, "\n  greedy:", _g, "\n  beam  :", _b)
-    assert abs(_wer_beam - _wer_greedy) < 3.0, "beam search without a language model is far from greedy: check the labels"
+    assert abs(
+        _wer_beam - _wer_greedy) < 3.0, "beam search without a language model is far from greedy: check the labels"
     beam_check_passed = True
     return (beam_check_passed,)
 
@@ -262,25 +299,32 @@ def _(ALPHAS, BEAM_WIDTH, BETAS, LM_NAMES, PROCESSES, TUNE_ON, beam_check_passed
     _idx = [i for i, m in enumerate(_metas) if m["prompt_type"] == TUNE_ON]
     _refs = [_metas[i]["transcription"] for i in _idx]
     _lps = [logprobs["validation"][i] for i in _idx]
-    print(f"tuning on {len(_idx)} dev clips of type '{TUNE_ON}'. Greedy WER on them: {lm_decode.pooled_wer(_refs, [greedy['validation'][i] for i in _idx]):.1f}%")
+    print(
+        f"tuning on {len(_idx)} dev clips of type '{TUNE_ON}'. Greedy WER on them: {lm_decode.pooled_wer(_refs, [greedy['validation'][i] for i in _idx]):.1f}%")
     chosen, tuning = {}, {}
     for _name in LM_NAMES:
         _unigrams = lm_decode.unigrams_from_corpus(corpus_files[_name])
 
         def _decode(alpha, beta, _name=_name, _unigrams=_unigrams):
             _t0 = time.time()
-            _decoder = lm_decode.build_decoder(labels, lm_paths[_name], _unigrams, alpha, beta)
-            _texts = lm_decode.decode_batch(_decoder, _lps, BEAM_WIDTH, PROCESSES)
-            print(f"  [{_name}] alpha {alpha}, beta {beta}: {time.time() - _t0:.0f} s")
+            _decoder = lm_decode.build_decoder(
+                labels, lm_paths[_name], _unigrams, alpha, beta)
+            _texts = lm_decode.decode_batch(
+                _decoder, _lps, BEAM_WIDTH, PROCESSES)
+            print(
+                f"  [{_name}] alpha {alpha}, beta {beta}: {time.time() - _t0:.0f} s")
             return _texts
 
-        tuning[_name] = pd.DataFrame(lm_decode.tune(lm_decode.grid_points(ALPHAS, BETAS), _decode, _refs))
-        chosen[_name] = lm_decode.best_setting(tuning[_name].to_dict("records"))
+        tuning[_name] = pd.DataFrame(lm_decode.tune(
+            lm_decode.grid_points(ALPHAS, BETAS), _decode, _refs))
+        chosen[_name] = lm_decode.best_setting(
+            tuning[_name].to_dict("records"))
         tuning[_name].to_csv(out_dir / f"tuning_{_name}.csv", index=False)
         print(f"[{_name}] dev WER by alpha (rows) and beta (columns):\n{tuning[_name].pivot(index='alpha', columns='beta', values='WER').to_string()}")
         print(f"[{_name}] chosen: {chosen[_name]}")
     # The choice is written to disk BEFORE any test clip is decoded.
-    (out_dir / "chosen_settings.json").write_text(json.dumps({"tune_on": TUNE_ON, "beam_width": BEAM_WIDTH, "chosen": chosen}, indent=1))
+    (out_dir / "chosen_settings.json").write_text(json.dumps(
+        {"tune_on": TUNE_ON, "beam_width": BEAM_WIDTH, "chosen": chosen}, indent=1))
     tuning_done = True
     return chosen, out_dir, tuning_done
 
@@ -300,8 +344,10 @@ def _(BEAM_WIDTH, PROCESSES, SUFFIX, chosen, clips, corpus_files, data, greedy, 
     for _name in chosen:
         _unigrams = lm_decode.unigrams_from_corpus(corpus_files[_name])
         _t0 = time.time()
-        _decoder = lm_decode.build_decoder(labels, lm_paths[_name], _unigrams, chosen[_name]["alpha"], chosen[_name]["beta"])
-        _texts = lm_decode.decode_batch(_decoder, logprobs["test"], BEAM_WIDTH, PROCESSES)
+        _decoder = lm_decode.build_decoder(
+            labels, lm_paths[_name], _unigrams, chosen[_name]["alpha"], chosen[_name]["beta"])
+        _texts = lm_decode.decode_batch(
+            _decoder, logprobs["test"], BEAM_WIDTH, PROCESSES)
         _seconds = time.time() - _t0
         _label = f"nemo-ctc-lr1e-4-lm-{_name}{SUFFIX}"
         _frame = lm_decode.result_frame(_metas, _texts, _seconds / len(_texts))
@@ -309,17 +355,22 @@ def _(BEAM_WIDTH, PROCESSES, SUFFIX, chosen, clips, corpus_files, data, greedy, 
         _path.parent.mkdir(parents=True, exist_ok=True)
         _frame.to_csv(_path, index=False)
         test_files[_name] = _path
-        _scored = scoring.prepare(_frame).merge(_speakers, on="speaker_id", how="left")
+        _scored = scoring.prepare(_frame).merge(
+            _speakers, on="speaker_id", how="left")
         _kinds = scoring.by_prompt_type(_scored)
-        _summary = zero_shot.make_summary(_label, _scored, _kinds, "cpu", None, "test")
+        _summary = zero_shot.make_summary(
+            _label, _scored, _kinds, "cpu", None, "test")
         zero_shot.update_summary(zero_shot.SUMMARY_CSV, _summary)
         print(f"\n[{_name}] test, alpha {chosen[_name]['alpha']}, beta {chosen[_name]['beta']}, {_seconds:.0f} s for {len(_texts)} clips")
-        print({k: _summary[k] for k in ("clips", "WER_cdli", "CER_cdli", "utt_WER_cdli", "text_prompt_WER", "picture_prompt_WER")})
+        print({k: _summary[k] for k in ("clips", "WER_cdli", "CER_cdli",
+              "utt_WER_cdli", "text_prompt_WER", "picture_prompt_WER")})
     # Greedy decoding of the same log probabilities, for the same table.
     _greedy_frame = lm_decode.result_frame(_metas, greedy["test"])
     _scored = scoring.prepare(_greedy_frame)
-    print("\n[greedy] test (this notebook):", {k: scoring.score(_scored)[k] for k in ("WER_cdli", "CER_cdli", "utt_WER_cdli")})
-    print("by prompt type (plain normaliser):\n" + scoring.by_prompt_type(_scored).to_string())
+    print("\n[greedy] test (this notebook):", {k: scoring.score(
+        _scored)[k] for k in ("WER_cdli", "CER_cdli", "utt_WER_cdli")})
+    print("by prompt type (plain normaliser):\n" +
+          scoring.by_prompt_type(_scored).to_string())
     return (test_files,)
 
 
@@ -345,9 +396,11 @@ def _(LM_HUB, SMOKE, compare_done, mo, os, out_dir, repo_dir, test_files):
         _note = "### Smoke test finished\nNothing was uploaded. If the checks and the comparison above look right, set `SMOKE = False` and run again."
     else:
         _api = HfApi()
-        _files = [*sorted(out_dir.glob("*")), *test_files.values(), repo_dir / "results" / "zero_shot_summary.csv"]
+        _files = [*sorted(out_dir.glob("*")), *test_files.values(),
+                  repo_dir / "results" / "zero_shot_summary.csv"]
         for _f in _files:
-            _api.upload_file(path_or_fileobj=str(_f), path_in_repo=f"decode/{_f.name}", repo_id=LM_HUB, token=os.environ["HF_TOKEN"])
+            _api.upload_file(path_or_fileobj=str(
+                _f), path_in_repo=f"decode/{_f.name}", repo_id=LM_HUB, token=os.environ["HF_TOKEN"])
         _note = f"### Done\nUploaded {len(_files)} files to `{LM_HUB}/decode/`. Send the console log from the tuning tables onward."
     mo.md(_note)
     return
