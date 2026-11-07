@@ -1,0 +1,44 @@
+# Fine-tuning experiments, run in order by scripts/molab/run_experiments.py (one protocol for all; agreed 7 Nov 2026).
+# Protocol: train split only (never `extra`), up to 10 epochs with early stopping on dev WER (patience 3 evaluations), the best dev
+# checkpoint is kept, dev and test are scored once with src/zero_shot.py (greedy, loop fix, WER and CER, pooled and per-utterance),
+# weights and summary.json go to a PRIVATE Hub repo named after the experiment, scores to the private results repo, curves to wandb.
+# An experiment whose Hub repo has experiment.json is done and is skipped, so a new session continues where the last one stopped.
+#
+# Fields: name (also the run, wandb and Hub repo name), language (ky or en), kind (whisper, nemo_ctc, nemo_rnnt, w2vbert),
+# base (start model), score_as (registry model whose loader scores the weights), args (extra script arguments),
+# lm (KenLM decoding after scoring, CTC only), onnx (ONNX export after scoring, CTC only), seed (default 42).
+
+defaults:
+  epochs: 10
+  patience: 3
+  nemo: ["--lr", "1e-4", "--precision", "bf16-mixed"]          # the best Kinyarwanda NeMo setting; bf16 (fp16 gave nan for Parakeet)
+  whisper: ["--lr", "1e-5", "--batch", "16"]                   # dev WER every 200 steps (about 0.6 epoch of English train)
+  w2vbert: ["--lr", "2e-5", "--batch", "16", "--effective_batch", "16", "--eval_steps", "350"]  # about 0.5 epoch per evaluation
+
+experiments:
+  # --- Rwandan English
+  - {name: whisper-small-ug-en-ft-10ep, language: en, kind: whisper, score_as: whisper-small-ug-en-ft,
+     base: cdli/whisper-small_finetuned_ugandan_english_nonstandard_speech_v1.0}
+  - {name: whisper-small-en-ft-10ep, language: en, kind: whisper, score_as: whisper-small-ug-en-ft, base: openai/whisper-small}
+  - {name: whisper-small-ke-en-ft-10ep, language: en, kind: whisper, score_as: whisper-small-ug-en-ft,
+     base: cdli/whisper-small_finetuned_kenyan_english_nonstandard_speech_v1.0}
+  - {name: fastconformer-ctc-en-ft-10ep, language: en, kind: nemo_ctc, score_as: fastconformer-ctc-en-ft,
+     base: nvidia/stt_en_fastconformer_ctc_large, lm: true, onnx: true}
+  - {name: parakeet-ctc-en-ft-10ep, language: en, kind: nemo_ctc, score_as: parakeet-ctc-en-ft, base: nvidia/parakeet-ctc-0.6b,
+     lm: true, onnx: true}
+  - {name: parakeet-tdt-en-ft-10ep, language: en, kind: nemo_rnnt, score_as: parakeet-tdt-0.6b-v2, base: nvidia/parakeet-tdt-0.6b-v2}
+  # --- Kinyarwanda
+  - {name: nemo-ctc-ky-ft-10ep, language: ky, kind: nemo_ctc, score_as: nemo-ctc-ft, base: nvidia/stt_rw_conformer_ctc_large,
+     lm: true, onnx: true}
+  - {name: w2vbert-ky-ft-10ep, language: ky, kind: w2vbert, score_as: w2vbert-ky-ft-3ep, base: badrex/w2v-bert-2.0-kinyarwanda-asr}
+  # --- Run-to-run noise: the two leading models per language, two more seeds each (no language model or ONNX for these)
+  - {name: whisper-small-ug-en-ft-10ep-s2, language: en, kind: whisper, score_as: whisper-small-ug-en-ft, seed: 2,
+     base: cdli/whisper-small_finetuned_ugandan_english_nonstandard_speech_v1.0}
+  - {name: whisper-small-ug-en-ft-10ep-s3, language: en, kind: whisper, score_as: whisper-small-ug-en-ft, seed: 3,
+     base: cdli/whisper-small_finetuned_ugandan_english_nonstandard_speech_v1.0}
+  - {name: parakeet-ctc-en-ft-10ep-s2, language: en, kind: nemo_ctc, score_as: parakeet-ctc-en-ft, seed: 2, base: nvidia/parakeet-ctc-0.6b}
+  - {name: parakeet-ctc-en-ft-10ep-s3, language: en, kind: nemo_ctc, score_as: parakeet-ctc-en-ft, seed: 3, base: nvidia/parakeet-ctc-0.6b}
+  - {name: nemo-ctc-ky-ft-10ep-s2, language: ky, kind: nemo_ctc, score_as: nemo-ctc-ft, seed: 2, base: nvidia/stt_rw_conformer_ctc_large}
+  - {name: nemo-ctc-ky-ft-10ep-s3, language: ky, kind: nemo_ctc, score_as: nemo-ctc-ft, seed: 3, base: nvidia/stt_rw_conformer_ctc_large}
+  - {name: w2vbert-ky-ft-10ep-s2, language: ky, kind: w2vbert, score_as: w2vbert-ky-ft-3ep, seed: 2, base: badrex/w2v-bert-2.0-kinyarwanda-asr}
+  - {name: w2vbert-ky-ft-10ep-s3, language: ky, kind: w2vbert, score_as: w2vbert-ky-ft-3ep, seed: 3, base: badrex/w2v-bert-2.0-kinyarwanda-asr}

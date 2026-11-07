@@ -53,6 +53,7 @@ def parse_args(argv=None):
                     help="no training: make best.nemo from the best checkpoint in runs/<run name>/ckpt (for a run that was stopped)")
     ap.add_argument("--skip_baseline", action="store_true", help="do not measure the validation WER of the pretrained model first")
     ap.add_argument("--cpu", action="store_true")
+    ap.add_argument("--seed", type=int, default=42, help="random seed (repeat a run with other seeds to measure run-to-run noise)")
     ap.add_argument("--precision", choices=["16-mixed", "bf16-mixed", "32"], default="16-mixed",
                     help="GPU precision. bf16-mixed for large models that overflow in fp16 (Parakeet-CTC 0.6B gave nan loss); needs a bf16 GPU")
     ap.add_argument("--wandb", action="store_true", help="log numbers only to Weights and Biases (needs WANDB_API_KEY)")
@@ -222,6 +223,7 @@ def main(a):
 
     manifests = check_manifests(a.manifests)
     pl = import_lightning()
+    pl.seed_everything(a.seed, workers=True)
     cuda = torch.cuda.is_available() and not a.cpu
     if cuda:
         check_gpus(a, torch.cuda.device_count())

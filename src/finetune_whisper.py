@@ -40,6 +40,7 @@ def parse_args(argv=None):
     ap.add_argument("--patience", type=int, default=3, help="stop after this many evaluations with no gain")
     ap.add_argument("--eval_max_tokens", type=int, default=225, help="token limit while choosing checkpoints (keeps loops cheap)")
     ap.add_argument("--gradient_checkpointing", action="store_true", help="less GPU memory, slower")
+    ap.add_argument("--seed", type=int, default=42, help="random seed (repeat a run with other seeds to measure run-to-run noise)")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--max_train_clips", type=int, default=None)
     ap.add_argument("--max_eval_clips", type=int, default=None)
@@ -131,7 +132,7 @@ def build_training_args(a, output_dir, cuda):
         gradient_checkpointing=a.gradient_checkpointing, eval_strategy="steps", eval_steps=a.eval_steps, save_strategy="steps",
         save_steps=a.eval_steps, save_total_limit=2, load_best_model_at_end=True, metric_for_best_model="wer", greater_is_better=False,
         predict_with_generate=True, generation_max_length=a.eval_max_tokens, logging_steps=25, report_to=report_to(a),
-        remove_unused_columns=False, dataloader_num_workers=a.workers, use_cpu=a.cpu, seed=42, label_names=["labels"], **hub_args(a))
+        remove_unused_columns=False, dataloader_num_workers=a.workers, use_cpu=a.cpu, seed=a.seed, label_names=["labels"], **hub_args(a))
 
 
 def main(a):
@@ -139,7 +140,7 @@ def main(a):
 
     config.hf_login()
     setup_wandb(a)
-    set_seed(42)
+    set_seed(a.seed)
     output_dir = config.RUNS_DIR / a.run_name
     output_dir.mkdir(parents=True, exist_ok=True)
     if a.fetch_only:
