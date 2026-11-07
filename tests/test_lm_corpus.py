@@ -63,3 +63,19 @@ def test_fetch_cv_downloads_only_missing_files(tmp_path, monkeypatch):
 
 def test_the_list_of_common_voice_files_has_no_duplicates_and_covers_partner_2_to_18():
     assert len(lc.CV_FILES) == len(set(lc.CV_FILES)) == 19 and "partner-18.rw.txt" in lc.CV_FILES
+
+
+def test_language_paths_keep_the_kinyarwanda_defaults():
+    base, files, cv_dir, out = lc.language_paths("ky")
+    assert (base, files, cv_dir, out) == (lc.CV_BASE, lc.CV_FILES, lc.LM_DIR / "cv_rw", lc.LM_DIR)
+
+
+def test_english_paths_use_the_english_common_voice_folder_and_a_separate_output_folder():
+    base, files, cv_dir, out = lc.language_paths("en")
+    assert base.endswith("/server/data/en/") and "wiki.en.txt" in files and "sentence-collector.txt" in files
+    assert out.name == "lm_text_en" and cv_dir.parent == out and out != lc.LM_DIR  # never mixes with the Kinyarwanda corpus
+    assert len(files) == len(set(files)) and "LICENSE" not in files
+
+
+def test_english_text_keeps_apostrophes_and_drops_punctuation():
+    assert lc.clean_lines(["The girl's dog, isn't it?", "It costs 20 dollars."]) == ["the girl's dog isn't it", "it costs dollars"]

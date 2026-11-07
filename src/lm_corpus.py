@@ -6,6 +6,7 @@
 # built on them knows the text-prompt sentences (that is phrase mode). Judge the language model on picture-prompt clips for open speech.
 # This script only writes the text files and a report. The language model itself is built from them (see CLAUDE.md, section 15).
 # Usage: pixi run python src/lm_corpus.py [--fetch] [--train_weight 20]
+#        Rwandan English: add --language en (Common Voice English sentences, English train transcripts, written to data/lm_text_en/)
 import argparse
 import collections
 import urllib.request
@@ -17,6 +18,20 @@ import train_data
 CV_BASE = "https://raw.githubusercontent.com/common-voice/common-voice/main/server/data/rw/"
 CV_FILES = ["sentence-collector.txt", "partner.rw.txt"] + [f"partner-{n}.rw.txt" for n in range(2, 19)]
 LM_DIR = config.DATA_DIR / "lm_text"
+# Common Voice English sentence files (about 100 MB, mostly Wikipedia sentences; listed on 7 Nov 2026, the LICENSE file left out)
+CV_BASE_EN = "https://raw.githubusercontent.com/common-voice/common-voice/main/server/data/en/"
+CV_FILES_EN = ["sentence-collector.txt", "wiki.en.txt", "wiki.en.rerun-2021-11.txt", "DNGros.txt", "DictionaryofForeignPhrases.txt",
+               "RLarissa.txt", "activate.txt", "ajaydee.txt", "bavencope.txt", "elleo.txt", "est31.txt", "fxvoice-cues.txt", "harvsents.txt",
+               "james_fortune.txt", "jf99.txt", "kieran_drew.txt", "mlennox.txt", "pro.gadget.txt", "reinhart1010.txt",
+               "singleword-benchmark.txt", "thehowl.txt", "tlcoles.txt", "tww.id.au.proverbs.txt"]
+
+
+def language_paths(language):
+    """(Common Voice URL folder, file names, default sentence folder, default output folder) for a language."""
+    if language == "ky":
+        return CV_BASE, CV_FILES, LM_DIR / "cv_rw", LM_DIR
+    out = config.DATA_DIR / f"lm_text_{language}"
+    return CV_BASE_EN, CV_FILES_EN, out / "cv_en", out
 
 
 def fetch_cv(folder, base=CV_BASE, files=CV_FILES):
@@ -74,8 +89,9 @@ def leakage_report(corpus_lines, reference_lines):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cv_dir", default=str(LM_DIR / "cv_rw"))
-    ap.add_argument("--out", default=str(LM_DIR))
+    ap.add_argument("--language", choices=["ky", "en"], default="ky", help="ky: Kinyarwanda; en: Rwandan English")
+    ap.add_argument("--cv_dir", default=None, help="folder of the Common Voice sentence files (default: by language)")
+    ap.add_argument("--out", default=None, help="output folder (default: data/lm_text for ky, data/lm_text_en for en)")
     ap.add_argument("--fetch", action="store_true", help="download the Common Voice sentence files first")
     ap.add_argument("--train_weight", type=int, default=20, help="the train transcripts are repeated this many times in the mixed corpus")
     a = ap.parse_args()
@@ -83,12 +99,14 @@ def main():
     import pandas as pd
     from huggingface_hub import hf_hub_download
 
+    base, files, cv_dir, out_dir = language_paths(a.language)
+    cv_dir, out_dir = a.cv_dir or cv_dir, a.out or out_dir
     if a.fetch:
-        fetch_cv(a.cv_dir)
-    cv = read_cv(a.cv_dir)
-    metadata = pd.read_csv(hf_hub_download(config.KY_REPO, "metadata.csv", repo_type="dataset", token=config.get_secret("HF_TOKEN")))
+        fetch_cv(cv_dir, base, files)
+    cv = read_cv(cv_dir, files)
+    metadata = pd.read_csv(hf_hub_download(config.REPOS[a.language], "metadata.csv", repo_type="dataset", token=config.get_secret("HF_TOKEN")))
     train = split_transcripts(metadata, "train")
-    out = Path(a.out)
+    out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "corpus_cv.txt").write_text("\n".join(cv) + "\n", encoding="utf-8")
     (out / "corpus_train.txt").write_text("\n".join(train) + "\n", encoding="utf-8")

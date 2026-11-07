@@ -128,6 +128,11 @@ MODELS = {
                                "language": "en"},  # started from CDLI Whisper small, Ugandan English (src/finetune_whisper.py)
     "whisper-small-en-ft": {"family": "hf_whisper", "repo": str(config.RUNS_DIR / "whisper-small-en-ft" / "best"), "files": [],
                             "language": "en"},  # started from base openai/whisper-small
+    # The two English NeMo fine-tunes as ONNX (raw audio in, log probabilities out), made by src/export_nemo_onnx.py --language en; private
+    "fastconformer-ctc-en-onnx": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/fastconformer-ctc-en-ft-onnx",
+                                  "files": ["model.onnx", "model.onnx.data", "labels.json"]},
+    "parakeet-ctc-en-onnx": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/parakeet-ctc-en-ft-onnx",
+                             "files": ["model.onnx", "model.onnx.data", "labels.json"]},
     "whisper-small-cdli": {
         "family": "hf_whisper",
         "repo": "cdli/whisper-small_finetuned_rwandan_kinyarwanda_nonstandard_speech_v1.0",  # CDLI small, 0.97 GB

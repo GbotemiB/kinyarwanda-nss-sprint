@@ -74,3 +74,24 @@ def test_weights_and_label_must_be_given_together():
     src = Path(__file__).resolve().parent.parent / "src" / "cpu_benchmark.py"
     done = subprocess.run([sys.executable, str(src), "w2vbert-ky", "--weights", "x"], capture_output=True, text=True)
     assert done.returncode == 2 and "--weights and --label go together" in done.stderr
+
+
+def test_run_one_reads_the_sample_clips_of_the_language(monkeypatch, tmp_path):
+    import numpy as np
+    import soundfile as sf
+
+    asked = []
+    folder = tmp_path / "en"
+    folder.mkdir()
+    sf.write(folder / "a.wav", np.zeros(16000, dtype="float32"), 16000)
+    pd.DataFrame({"file": ["a.wav"]}).to_csv(folder / "sample.csv", index=False)
+
+    class FakeModel:
+        def transcribe(self, arrays):
+            return ["x"] * len(arrays)
+
+    monkeypatch.setattr(cb, "sample_dir", lambda language: asked.append(language) or folder)
+    monkeypatch.setattr(cb.models, "load_model", lambda *a, **k: FakeModel())
+    monkeypatch.setattr(cb, "OUT_CSV", tmp_path / "out.csv")
+    cb.run_one("whisper-tiny-en", 1, 1, language="en")
+    assert asked == ["en"] and pd.read_csv(tmp_path / "out.csv")["clips"].iloc[0] == 1

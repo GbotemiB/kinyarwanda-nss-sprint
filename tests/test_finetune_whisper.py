@@ -94,3 +94,11 @@ def test_init_wandb_works_with_the_whisper_arguments(monkeypatch):
     a = fw.parse_args(["--run_name", "r", "--base", "b", "--batch", "8", "--accum", "2"])
     fw.init_wandb(a)
     assert seen["effective_batch"] == 16 and seen["script_args"]["base"] == "b" and "git_commit" in seen
+
+
+def test_english_onnx_registry_entries_download_the_graph_its_weights_and_labels():
+    for name, repo in (("fastconformer-ctc-en-onnx", "oluwagbotty/fastconformer-ctc-en-ft-onnx"),
+                       ("parakeet-ctc-en-onnx", "oluwagbotty/parakeet-ctc-en-ft-onnx")):
+        spec = models.MODELS[name]
+        assert spec["family"] == "onnx_nemo_ctc" and spec["repo"] == repo
+        assert spec["files"] == models.MODELS["nemo-ctc-onnx"]["files"]  # same layout as the Kinyarwanda export

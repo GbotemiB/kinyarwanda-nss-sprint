@@ -51,20 +51,22 @@ def unigrams_from_corpus(path, min_count=1):
     return sorted(w for w, c in counts.items() if c >= min_count)
 
 
-def pooled_wer(refs, hyps):
-    """Pooled WER in percent with the CDLI-style normaliser. Clips whose normalised reference is empty are dropped."""
-    pairs = [(scoring.normalise_cdli(r), scoring.normalise_cdli(h)) for r, h in zip(refs, hyps)]
+def pooled_wer(refs, hyps, normalise=None):
+    """Pooled WER in percent with the CDLI-style normaliser (Kinyarwanda), or another normaliser (English: scoring.normalise, as the CDLI
+    English card scores). Clips whose normalised reference is empty are dropped."""
+    normalise = normalise or scoring.normalise_cdli
+    pairs = [(normalise(r), normalise(h)) for r, h in zip(refs, hyps)]
     pairs = [(r, h) for r, h in pairs if r]
     return jiwer.wer([r for r, _ in pairs], [h for _, h in pairs]) * 100
 
 
-def tune(points, decode_fn, refs):
+def tune(points, decode_fn, refs, normalise=None):
     """Try every (alpha, beta). decode_fn(alpha, beta) returns one text per reference. Returns one row per point with its pooled WER."""
     rows = []
     for alpha, beta in points:
         hyps = decode_fn(alpha, beta)
         assert len(hyps) == len(refs), "decode_fn must return one text per clip"
-        rows.append({"alpha": alpha, "beta": beta, "WER": round(pooled_wer(refs, hyps), 2)})
+        rows.append({"alpha": alpha, "beta": beta, "WER": round(pooled_wer(refs, hyps, normalise), 2)})
     return rows
 
 

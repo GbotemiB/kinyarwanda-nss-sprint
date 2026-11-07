@@ -1,7 +1,7 @@
 # CPU speed and memory benchmark for the cost table. Uses the clips in data/sample/ky (run make_sample.py first).
 # Each thread count runs in its own process, because peak memory is a per-process maximum.
 # The Mac is faster than budget hardware, so also run with few threads (2) to get closer to a low-cost device.
-# Usage: pixi run python src/cpu_benchmark.py <model name> [--threads 10 2] [--clips 10]
+# Usage: pixi run python src/cpu_benchmark.py <model name> [--threads 10 2] [--clips 10] [--language en]  (en: clips in data/sample/en)
 #        Weights of a variant run: add --weights <path or Hugging Face name> --label <name for the CSV row>
 import argparse
 import os
@@ -48,8 +48,8 @@ def append_row(path, row):
     pd.DataFrame([row], columns=COLUMNS).to_csv(path, mode="a", header=not path.exists(), index=False)
 
 
-def run_one(name, threads, n_clips, weights=None, label=None):
-    directory = sample_dir("ky")
+def run_one(name, threads, n_clips, weights=None, label=None, language="ky"):
+    directory = sample_dir(language)
     files = list(pd.read_csv(directory / "sample.csv")["file"])[:n_clips]
     arrays = [sf.read(directory / f, dtype="float32")[0] for f in files]
     audio_s = [len(a) / 16000 for a in arrays]
@@ -74,12 +74,14 @@ if __name__ == "__main__":
     ap.add_argument("--clips", type=int, default=10)
     ap.add_argument("--weights", default=None, help="use these weights (a local path or Hugging Face name) instead of the registry entry's")
     ap.add_argument("--label", default=None, help="name for the CSV row (needed with --weights, so rows do not mix)")
+    ap.add_argument("--language", choices=["ky", "en"], default="ky", help="which sample clips: data/sample/ky or data/sample/en")
     a = ap.parse_args()
     if bool(a.weights) != bool(a.label):
         ap.error("--weights and --label go together")
     if len(a.threads) == 1:
-        run_one(a.model, a.threads[0], a.clips, a.weights, a.label)
+        run_one(a.model, a.threads[0], a.clips, a.weights, a.label, a.language)
     else:  # one fresh process per thread count
         for t in a.threads:
             extra = ["--weights", a.weights, "--label", a.label] if a.weights else []
-            subprocess.run([sys.executable, __file__, a.model, "--threads", str(t), "--clips", str(a.clips), *extra], check=True)
+            subprocess.run([sys.executable, __file__, a.model, "--threads", str(t), "--clips", str(a.clips), "--language", a.language, *extra],
+                           check=True)

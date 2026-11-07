@@ -3,9 +3,10 @@
 # The exported graph is NeMo's preprocessor + encoder + decoder, the same path as model.forward() in eval mode (no SpecAugment).
 # It also writes labels.json (the decoder's token list, blank last), and checks the ONNX output against NeMo on real test clips:
 # the greedy text must match and the log probabilities must be close. Needs NeMo (Linux; see notebooks/molab_nemo_onnx.py).
-# Usage: python src/export_nemo_onnx.py --weights best.nemo --out runs/nemo-ctc-onnx [--check_clips 50]
+# Usage: python src/export_nemo_onnx.py --weights best.nemo --out runs/nemo-ctc-onnx [--check_clips 50] [--language en]
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
@@ -62,6 +63,10 @@ def onnx_logprobs(session, arrays):
 
 
 def main(a):
+    # Export and check on the CPU only. With a GPU visible, NeMo 3.0's normalize_batch runs a data-dependent check
+    # (torch.any(seq_len == 1).item()) that torch.export cannot trace (FastConformer and Parakeet failed on molab, 7 Nov 2026).
+    # It must be set before torch first touches CUDA.
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
     import onnxruntime as ort
 
     import data
@@ -76,8 +81,8 @@ def main(a):
     size = sum(f.stat().st_size for f in out.glob("model.onnx*")) / 1e6
     print(f"exported {path} ({size:.0f} MB with its weights file) in {time.time() - t0:.0f} s")
 
-    selected = data.select_clips("ky", a.check_clips, "test")
-    arrays = [audio for _, audio in data.iter_audio("ky", selected, "test")]
+    selected = data.select_clips(a.language, a.check_clips, "test")
+    arrays = [audio for _, audio in data.iter_audio(a.language, selected, "test")]
     reference = lm_decode.get_logprobs(nemo.model, arrays)
     labels = lm_decode.model_labels(nemo.model, reference[0].shape[1])
     (out / "labels.json").write_text(json.dumps(labels, ensure_ascii=False))
@@ -95,4 +100,5 @@ if __name__ == "__main__":
     ap.add_argument("--check_clips", type=int, default=50, help="test clips (stratified sample) for the NeMo-against-ONNX check")
     ap.add_argument("--opset", type=int, default=18, help="18: the newer exporter writes 18 and cannot convert the Pad step down to 17")
     ap.add_argument("--legacy", action="store_true", help="use torch's legacy exporter (fails on the STFT front end)")
+    ap.add_argument("--language", choices=["ky", "en"], default="ky", help="test clips of this dataset for the NeMo-against-ONNX check")
     main(ap.parse_args())
