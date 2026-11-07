@@ -53,6 +53,8 @@ def parse_args(argv=None):
                     help="no training: make best.nemo from the best checkpoint in runs/<run name>/ckpt (for a run that was stopped)")
     ap.add_argument("--skip_baseline", action="store_true", help="do not measure the validation WER of the pretrained model first")
     ap.add_argument("--cpu", action="store_true")
+    ap.add_argument("--precision", choices=["16-mixed", "bf16-mixed", "32"], default="16-mixed",
+                    help="GPU precision. bf16-mixed for large models that overflow in fp16 (Parakeet-CTC 0.6B gave nan loss); needs a bf16 GPU")
     ap.add_argument("--wandb", action="store_true", help="log numbers only to Weights and Biases (needs WANDB_API_KEY)")
     ap.add_argument("--wandb_project", default="kinyarwanda-nss-sprint")
     ap.add_argument("--wandb_entity", default=None)
@@ -112,7 +114,7 @@ def is_main_process():
 def trainer_kwargs(a, cuda):
     """Arguments for the Lightning Trainer (callbacks and logger are added in main)."""
     kwargs = {"accelerator": "gpu" if cuda else "cpu", "devices": 1, "max_epochs": a.epochs, "max_steps": a.max_steps,
-              "precision": "16-mixed" if cuda else 32, "accumulate_grad_batches": a.accum, "gradient_clip_val": 1.0,
+              "precision": a.precision if cuda else 32, "accumulate_grad_batches": a.accum, "gradient_clip_val": 1.0,
               "log_every_n_steps": 25, "num_sanity_val_steps": 0, "enable_progress_bar": a.progress_bar}
     if cuda and a.gpus > 1:
         kwargs["devices"] = a.gpus

@@ -230,3 +230,14 @@ def test_load_pretrained_uses_the_class_of_the_model_type(monkeypatch):
     fn.load_pretrained("nvidia/y", "rnnt")
     fn.load_pretrained("/runs/best.nemo", "rnnt")
     assert calls == [("ctc", "from_pretrained", "nvidia/x"), ("rnnt", "from_pretrained", "nvidia/y"), ("rnnt", "restore_from", "/runs/best.nemo")]
+
+
+def test_precision_can_be_bf16_on_a_gpu_but_the_cpu_stays_fp32():
+    a = fn.parse_args(["--precision", "bf16-mixed"])
+    assert fn.trainer_kwargs(a, cuda=True)["precision"] == "bf16-mixed"
+    assert fn.trainer_kwargs(a, cuda=False)["precision"] == 32
+
+
+def test_precision_rejects_unknown_values():
+    with pytest.raises(SystemExit):
+        fn.parse_args(["--precision", "fp8"])

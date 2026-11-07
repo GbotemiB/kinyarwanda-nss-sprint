@@ -15,6 +15,8 @@ SPLIT_FILES = {"train": "data/train-*.parquet", "validation": "data/validation-*
                "test": "data/test-*.parquet", "extra": "data/extra-*.parquet"}  # extra: only for personalisation
 SMOKE_FILES = {"train": "data/train-00000-of-00012.parquet", "validation": "data/validation-*.parquet",
                "test": "data/test-00000-of-00002.parquet", "extra": "data/extra-00000-of-00002.parquet"}
+EN_SMOKE_FILES = {"train": "data/train-00000-of-00006.parquet", "validation": "data/validation-*.parquet",  # Rwandan English shards
+                  "test": "data/test-00000-of-00002.parquet", "extra": "data/extra-00000-of-00001.parquet"}
 
 
 def clean_label(text):
@@ -34,23 +36,30 @@ def check_no_overlap(train_speakers, others):
         assert not shared, f"speaker overlap between train and {name}: {sorted(shared)}"
 
 
-def split_speakers():
-    """{split name: set of speaker IDs} from metadata.csv (stripped). Splits: train, dev, test, extra."""
+def split_speakers(language="ky"):
+    """{split name: set of speaker IDs} from metadata.csv (stripped). Splits: train, dev, test, extra.
+    language: "ky" (Kinyarwanda) or "en" (Rwandan English)."""
     import pandas as pd
     from huggingface_hub import hf_hub_download
 
-    m = pd.read_csv(hf_hub_download(config.KY_REPO, "metadata.csv", repo_type="dataset"))
+    m = pd.read_csv(hf_hub_download(config.REPOS[language], "metadata.csv", repo_type="dataset"))
     m["speaker_id"] = m["speaker_id"].str.strip()
     return {split: set(g["speaker_id"]) for split, g in m.groupby("split")}
 
 
-def load_split(split, smoke=False, max_clips=None):
+def smoke_files(language):
+    """The one-shard-per-split files for quick checks (the two datasets have different shard counts)."""
+    return SMOKE_FILES if language == "ky" else EN_SMOKE_FILES
+
+
+def load_split(split, smoke=False, max_clips=None, language="ky"):
     """A Hugging Face dataset of one split. Audio is kept as bytes (decoded later by soundfile, which avoids
-    the torchcodec and ffmpeg setup). Clips with an empty target are dropped. smoke=True reads one shard only."""
+    the torchcodec and ffmpeg setup). Clips with an empty target are dropped. smoke=True reads one shard only.
+    language: "ky" (Kinyarwanda) or "en" (Rwandan English); both use the same split file patterns."""
     from datasets import Audio, load_dataset
 
-    files = (SMOKE_FILES if smoke else SPLIT_FILES)[split]
-    ds = load_dataset(config.KY_REPO, data_files={split: files}, split=split, verification_mode="no_checks")
+    files = (smoke_files(language) if smoke else SPLIT_FILES)[split]
+    ds = load_dataset(config.REPOS[language], data_files={split: files}, split=split, verification_mode="no_checks")
     ds = ds.cast_column("audio", Audio(decode=False))
     ds = ds.filter(lambda t: clean_label(t) != "", input_columns="transcription")
     if max_clips:

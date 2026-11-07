@@ -3,6 +3,7 @@
 # Audio and manifests must stay out of git (data/ is ignored). The `extra` split is not exported here on purpose.
 # Resumable: wav files that already exist are kept, and the manifest is rebuilt from them.
 # Usage: python src/make_nemo_manifests.py --out data/nemo --splits train validation test
+#        Rwandan English: add --language en (and use another --out folder, for example data/nemo_en)
 #        Quick check: --smoke --max_clips 64
 import argparse
 import json
@@ -58,9 +59,10 @@ if __name__ == "__main__":
     ap.add_argument("--splits", nargs="+", default=["train", "validation", "test"], choices=["train", "validation", "test"])
     ap.add_argument("--max_clips", type=int, default=None, help="only the first clips of each split (quick checks)")
     ap.add_argument("--smoke", action="store_true", help="read one shard per split (small download)")
+    ap.add_argument("--language", choices=["ky", "en"], default="ky", help="ky: Kinyarwanda dataset; en: Rwandan English dataset")
     a = ap.parse_args()
     config.hf_login()
     for split in a.splits:
-        ds = train_data.load_split(split, smoke=a.smoke, max_clips=a.max_clips)
+        ds = train_data.load_split(split, smoke=a.smoke, max_clips=a.max_clips, language=a.language)
         manifest, n, hours = export_rows(ds, a.out, split)
         print(f"{split}: {n} clips, {hours:.1f} h -> {manifest}")

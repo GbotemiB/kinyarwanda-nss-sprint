@@ -65,3 +65,62 @@ def test_export_resamples_other_rates_to_16_khz(tmp_path):
     manifest, _, _ = mm.export_rows([row], tmp_path, "train")
     path = json.loads(manifest.read_text())["audio_filepath"]
     assert sf.info(path).samplerate == 16000 and abs(sf.info(path).duration - 1.0) < 0.01
+
+
+# --- language choice in train_data (the loaders are replaced, nothing is downloaded)
+import types
+
+import config
+import train_data
+
+
+def _fake_datasets(monkeypatch, seen):
+    class FakeDs:
+        def cast_column(self, *a):
+            return self
+
+        def filter(self, *a, **k):
+            return self
+
+    def load_dataset(repo, data_files, split, verification_mode):
+        seen.append((repo, data_files[split]))
+        return FakeDs()
+
+    module = types.ModuleType("datasets")
+    module.load_dataset, module.Audio = load_dataset, lambda decode: None
+    monkeypatch.setitem(sys.modules, "datasets", module)
+
+
+def test_load_split_reads_the_dataset_of_the_language(monkeypatch):
+    seen = []
+    _fake_datasets(monkeypatch, seen)
+    train_data.load_split("train")
+    train_data.load_split("train", language="en")
+    assert seen == [(config.KY_REPO, "data/train-*.parquet"), (config.REPOS["en"], "data/train-*.parquet")]
+
+
+def test_smoke_reads_one_existing_shard_per_language(monkeypatch):
+    # Kinyarwanda train has 12 shards and English 6, so a smoke run must name a file that exists in that dataset.
+    seen = []
+    _fake_datasets(monkeypatch, seen)
+    train_data.load_split("train", smoke=True)
+    train_data.load_split("train", smoke=True, language="en")
+    train_data.load_split("extra", smoke=True, language="en")
+    assert [f for _, f in seen] == ["data/train-00000-of-00012.parquet", "data/train-00000-of-00006.parquet",
+                                    "data/extra-00000-of-00001.parquet"]
+
+
+def test_english_smoke_files_cover_the_same_splits_as_kinyarwanda():
+    assert set(train_data.EN_SMOKE_FILES) == set(train_data.SMOKE_FILES)
+
+
+def test_split_speakers_reads_the_metadata_of_the_language(monkeypatch, tmp_path):
+    import huggingface_hub
+    import pandas as pd
+
+    path = tmp_path / "metadata.csv"
+    pd.DataFrame({"speaker_id": ["RW001 ", "RW002"], "split": ["train", "test"]}).to_csv(path, index=False)
+    asked = []
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda repo, name, repo_type: asked.append(repo) or str(path))
+    assert train_data.split_speakers("en") == {"train": {"RW001"}, "test": {"RW002"}}  # trailing space stripped
+    assert asked == [config.REPOS["en"]]

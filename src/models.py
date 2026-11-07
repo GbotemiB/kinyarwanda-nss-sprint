@@ -121,6 +121,13 @@ MODELS = {
                                  "files": [], "language": "en"},
     "whisper-tiny-cdli-ke-en": {"family": "hf_whisper", "repo": "cdli/whisper-tiny_finetuned_kenyan_english_nonstandard_speech_v0.9",
                                 "files": [], "language": "en"},
+    # English fine-tunes on Rwandan English train (local run folders, git-ignored; made on molab)
+    "fastconformer-ctc-en-ft": {"family": "nemo_ctc", "repo": str(config.RUNS_DIR / "fastconformer-ctc-en-ft" / "best.nemo"), "files": []},
+    "parakeet-ctc-en-ft": {"family": "nemo_ctc", "repo": str(config.RUNS_DIR / "parakeet-ctc-en-ft" / "best.nemo"), "files": []},
+    "whisper-small-ug-en-ft": {"family": "hf_whisper", "repo": str(config.RUNS_DIR / "whisper-small-ug-en-ft" / "best"), "files": [],
+                               "language": "en"},  # started from CDLI Whisper small, Ugandan English (src/finetune_whisper.py)
+    "whisper-small-en-ft": {"family": "hf_whisper", "repo": str(config.RUNS_DIR / "whisper-small-en-ft" / "best"), "files": [],
+                            "language": "en"},  # started from base openai/whisper-small
     "whisper-small-cdli": {
         "family": "hf_whisper",
         "repo": "cdli/whisper-small_finetuned_rwandan_kinyarwanda_nonstandard_speech_v1.0",  # CDLI small, 0.97 GB
