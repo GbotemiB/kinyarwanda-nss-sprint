@@ -29,13 +29,19 @@ def _(Path, os, tempfile):
     BRANCH = "feat/nemo-kaggle"
     REPO = "GbotemiB/kinyarwanda-nss-sprint"
     LANGUAGE = "en"                        # "ky" (Kinyarwanda) or "en" (Rwandan English)
-    MODELS = ["whisper-en-cdli", "whisper-large-v3"]   # names in src/models.py MODELS, scored one after the other
+    # names in src/models.py MODELS, scored one after the other. The English small-model sweep (zero-shot, about 6.3 GB of
+    # transformers weights plus about 4 GB of NeMo weights, downloaded by molab, not by your own connection):
+    MODELS = ["whisper-tiny-en", "whisper-base-en", "whisper-small-en", "whisper-tiny.en", "whisper-base.en", "whisper-small.en",
+              "distil-small.en", "moonshine-tiny", "moonshine-base", "wav2vec2-base-960h",
+              "whisper-tiny-cdli-ke-en", "whisper-small-cdli-ke-en", "whisper-small-cdli-ug-en",
+              "fastconformer-ctc-en", "parakeet-ctc-0.6b", "parakeet-tdt-0.6b-v2"]
+    NEMO_MODELS = {"fastconformer-ctc-en", "parakeet-ctc-0.6b", "parakeet-tdt-0.6b-v2"}  # these need nemo_toolkit (installed only if listed)
     SMOKE = True                           # True: 20 test clips. False: the whole test split (Kinyarwanda 1,169, English 1,115 clips)
     HUB = "oluwagbotty/zero-shot-results"  # PRIVATE repo for the per-clip CSVs (they hold the test transcripts)
     N_FLAGS = ["--n", "20"] if SMOKE else ["--all"]
     _here = Path.cwd()
     WORK = (_here if os.access(_here, os.W_OK) else Path(tempfile.gettempdir())) / "work"
-    return BRANCH, HUB, LANGUAGE, MODELS, N_FLAGS, REPO, SMOKE, WORK
+    return BRANCH, HUB, LANGUAGE, MODELS, NEMO_MODELS, N_FLAGS, REPO, SMOKE, WORK
 
 
 @app.cell
@@ -111,7 +117,7 @@ def _(BRANCH, REPO, WORK, os, sh, time, tokens_ready):
 
 
 @app.cell
-def _(WORK, metadata, repo_dir, sh, sys):
+def _(MODELS, NEMO_MODELS, WORK, metadata, repo_dir, sh, sys):
     assert repo_dir.exists()
     # Hold the installed torch builds fixed: a pip install that swaps torch could drop Blackwell (compute capability 12.0) support.
     _pins = []
@@ -122,6 +128,9 @@ def _(WORK, metadata, repo_dir, sh, sys):
             pass
     constraints = WORK / "constraints.txt"
     constraints.write_text("\n".join(_pins) + "\n")
+    if NEMO_MODELS & set(MODELS):  # same install as notebooks/molab_nemo.py; numba-cuda[cu13] for the transducer (TDT) model
+        sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "Cython", "packaging", "nemo_toolkit[asr]"])
+        sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "numba-cuda[cu13]"])
     sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "transformers>=4.45", "datasets>=3.0", "accelerate",
         "huggingface_hub", "jiwer", "pandas", "soundfile", "python-dotenv", "pyarrow"])
     sh([sys.executable, "-c", "import torch; assert torch.cuda.is_available(), 'no GPU'; print('gpu', torch.cuda.get_device_name(0))"])
@@ -133,14 +142,20 @@ def _(LANGUAGE, MODELS, N_FLAGS, constraints, repo_dir, sh, sys):
     assert constraints.exists()
     # The same scoring as every other model (greedy, 444 new tokens, loop check). The first run of each model downloads it (6.2 GB for
     # Whisper large) and the test audio. A rerun skips the clips already done.
-    score_seconds = 0.0
+    # A model that fails (for example a download or install problem) is reported and skipped, so one failure does not stop the sweep.
+    score_seconds, failed = 0.0, []
     for _model in MODELS:
-        score_seconds += sh([sys.executable, "src/zero_shot.py", _model, "--language", LANGUAGE, *N_FLAGS, "--device", "cuda"], cwd=str(repo_dir))
-    return (score_seconds,)
+        try:
+            score_seconds += sh([sys.executable, "src/zero_shot.py", _model, "--language", LANGUAGE, *N_FLAGS, "--device", "cuda"], cwd=str(repo_dir))
+        except RuntimeError as _e:
+            failed.append(_model)
+            print(f"FAILED {_model}: {_e}")
+    print("failed models:", failed or "none")
+    return failed, score_seconds
 
 
 @app.cell
-def _(HUB, LANGUAGE, MODELS, mo, os, repo_dir, score_seconds):
+def _(HUB, LANGUAGE, MODELS, failed, mo, os, repo_dir, score_seconds):
     import pandas as pd
     from huggingface_hub import HfApi
 
@@ -153,7 +168,7 @@ def _(HUB, LANGUAGE, MODELS, mo, os, repo_dir, score_seconds):
     _results = repo_dir / "results"
     _out_dir, _summary = zero_shot.output_paths(LANGUAGE)
     _out_dir, _summary = _results / _out_dir.name, _results / _summary.name
-    for _f in [*(_out_dir / f"{_m}.csv" for _m in MODELS), _summary]:
+    for _f in [*(_out_dir / f"{_m}.csv" for _m in MODELS if (_out_dir / f"{_m}.csv").exists()), _summary]:
         _api.upload_file(path_or_fileobj=str(_f), path_in_repo=f"results/{_f.relative_to(_results)}", repo_id=HUB)
         print("uploaded", _f.relative_to(_results), "to", HUB)
     # English: CDLI scores with the plain normaliser (WER, raw_WER, raw_utt_WER). Kinyarwanda: the CDLI-style columns.
@@ -161,7 +176,8 @@ def _(HUB, LANGUAGE, MODELS, mo, os, repo_dir, score_seconds):
              else ["model", "clips", "raw_WER_cdli", "raw_utt_WER_cdli", "WER_cdli", "utt_WER_cdli", "CER_cdli", "loops", "median_s_per_clip", "peak_memory_gb"])
     _table = pd.read_csv(_summary)
     _table = _table[_table["model"].isin(MODELS)][_keys]
-    mo.md(f"### Done in {score_seconds / 60:.0f} min\n```\n{_table.to_string(index=False)}\n```\n\nThe per-clip CSVs are in the private repo `{HUB}`.")
+    mo.md(f"### Done in {score_seconds / 60:.0f} min\n```\n{_table.to_string(index=False)}\n```\n\nFailed: {', '.join(failed) or 'none'}. "
+          f"The per-clip CSVs are in the private repo `{HUB}`.")
     return
 
 

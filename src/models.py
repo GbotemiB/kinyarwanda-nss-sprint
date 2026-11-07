@@ -100,6 +100,27 @@ MODELS = {
         "files": [],
         "language": "en",
     },
+    # English small-model sweep (zero-shot, Rwandan English). Multilingual Whisper decoded with the English token:
+    "whisper-base-en": {"family": "hf_whisper", "repo": "openai/whisper-base", "files": [], "language": "en"},  # 74M
+    "whisper-small-en": {"family": "hf_whisper", "repo": "openai/whisper-small", "files": [], "language": "en"},  # 244M
+    # English-only Whisper (".en"): these models take no language or task token
+    "whisper-tiny.en": {"family": "hf_whisper", "repo": "openai/whisper-tiny.en", "files": [], "english_only": True},  # 39M
+    "whisper-base.en": {"family": "hf_whisper", "repo": "openai/whisper-base.en", "files": [], "english_only": True},  # 74M
+    "whisper-small.en": {"family": "hf_whisper", "repo": "openai/whisper-small.en", "files": [], "english_only": True},  # 244M
+    "distil-small.en": {"family": "hf_whisper", "repo": "distil-whisper/distil-small.en", "files": [], "english_only": True},  # 166M
+    "moonshine-tiny": {"family": "hf_moonshine", "repo": "UsefulSensors/moonshine-tiny", "files": [], "english_only": True},  # 27M
+    "moonshine-base": {"family": "hf_moonshine", "repo": "UsefulSensors/moonshine-base", "files": [], "english_only": True},  # 61M
+    "wav2vec2-base-960h": {"family": "hf_ctc", "repo": "facebook/wav2vec2-base-960h", "files": []},  # 95M, CTC, LibriSpeech
+    "parakeet-ctc-0.6b": {"family": "nemo_ctc", "repo": "nvidia/parakeet-ctc-0.6b", "files": []},  # 600M FastConformer CTC
+    "parakeet-tdt-0.6b-v2": {"family": "nemo_rnnt", "repo": "nvidia/parakeet-tdt-0.6b-v2", "files": []},  # 600M FastConformer TDT
+    "fastconformer-ctc-en": {"family": "nemo_ctc", "repo": "nvidia/stt_en_fastconformer_ctc_large", "files": []},  # 115M
+    # CDLI Whisper fine-tuned on Kenyan and Ugandan non-standard English (CDLI has no Rwandan English small model)
+    "whisper-small-cdli-ke-en": {"family": "hf_whisper", "repo": "cdli/whisper-small_finetuned_kenyan_english_nonstandard_speech_v1.0",
+                                 "files": [], "language": "en"},
+    "whisper-small-cdli-ug-en": {"family": "hf_whisper", "repo": "cdli/whisper-small_finetuned_ugandan_english_nonstandard_speech_v1.0",
+                                 "files": [], "language": "en"},
+    "whisper-tiny-cdli-ke-en": {"family": "hf_whisper", "repo": "cdli/whisper-tiny_finetuned_kenyan_english_nonstandard_speech_v0.9",
+                                "files": [], "language": "en"},
     "whisper-small-cdli": {
         "family": "hf_whisper",
         "repo": "cdli/whisper-small_finetuned_rwandan_kinyarwanda_nonstandard_speech_v1.0",  # CDLI small, 0.97 GB
@@ -388,14 +409,23 @@ class HfWhisper:
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(
             paths["repo"], dtype=dtype, low_cpu_mem_usage=True).to(self.device).eval()
         gc = self.model.generation_config
-        self.language = paths["language"] if "language" in paths else self.LANGUAGE
-        gc.language, gc.task, gc.num_beams, gc.do_sample = self.language, "transcribe", 1, False
+        english_only = "english_only" in paths  # ".en" and Moonshine models refuse a language or task token
+        self.language = "en" if english_only else paths["language"] if "language" in paths else self.LANGUAGE
+        gc.num_beams, gc.do_sample = 1, False
+        if not english_only:
+            gc.language, gc.task = self.language, "transcribe"
         self.dtype = dtype
         self.last_raw, self.last_fixed = [], []  # plain greedy text, and whether the loop fix was used
 
-    def _generate(self, feats, **kwargs):
+    def features(self, a):
+        return self.processor.feature_extractor(np.asarray(a, dtype=np.float32), sampling_rate=SR, return_tensors="pt").input_features
+
+    def token_limit(self, a):
+        return self.MAX_NEW_TOKENS
+
+    def _generate(self, feats, limit, **kwargs):
         with self.torch.inference_mode():
-            ids = self.model.generate(feats.to(self.device, self.dtype), max_new_tokens=self.MAX_NEW_TOKENS, **kwargs)
+            ids = self.model.generate(feats.to(self.device, self.dtype), max_new_tokens=limit, **kwargs)
         return self.processor.batch_decode(ids, skip_special_tokens=True)[0].strip()
 
     def transcribe(self, arrays):
@@ -403,14 +433,26 @@ class HfWhisper:
         4-word sequences blocked (as in baseline_ky_nss.py). The plain text is kept in last_raw."""
         texts, self.last_raw, self.last_fixed = [], [], []
         for a in arrays:  # one clip at a time
-            feats = self.processor.feature_extractor(
-                np.asarray(a, dtype=np.float32), sampling_rate=SR, return_tensors="pt").input_features
-            raw = self._generate(feats)
+            feats, limit = self.features(a), self.token_limit(a)
+            raw = self._generate(feats, limit)
             fixed = looks_like_loop(raw)
-            texts.append(self._generate(feats, no_repeat_ngram_size=4) if fixed else raw)
+            texts.append(self._generate(feats, limit, no_repeat_ngram_size=4) if fixed else raw)
             self.last_raw.append(raw)
             self.last_fixed.append(fixed)
         return texts
+
+
+class HfMoonshine(HfWhisper):
+    """Moonshine (Useful Sensors), a small English-only encoder-decoder made for devices. Same greedy decoding and loop fix as
+    Whisper, but it reads raw audio (no 30 s padding) and its token limit grows with clip length, as on the model card."""
+
+    TOKENS_PER_SECOND = 6.5  # model card: max_length = audio seconds x 6.5
+
+    def features(self, a):
+        return self.processor(np.asarray(a, dtype=np.float32), sampling_rate=SR, return_tensors="pt").input_values
+
+    def token_limit(self, a):
+        return max(1, int(len(a) / SR * self.TOKENS_PER_SECOND))
 
 
 def texts_from_nemo_output(out):
@@ -468,7 +510,8 @@ class NemoRnnt(NemoCtc):
 
 
 FAMILIES = {"sherpa_omnilingual": SherpaOmnilingual, "onnx_w2vbert": OnnxW2vBert, "onnx_nemo_ctc": OnnxNemoCtc, "hf_w2vbert": HfW2vBert,
-            "hf_whisper": HfWhisper, "nemo_ctc": NemoCtc, "nemo_rnnt": NemoRnnt}
+            "hf_whisper": HfWhisper, "hf_moonshine": HfMoonshine, "nemo_ctc": NemoCtc, "nemo_rnnt": NemoRnnt,
+            "hf_ctc": HfW2vBert}  # hf_ctc: any transformers CTC model (wav2vec2); the w2v-BERT loader is not w2v-BERT specific
 
 
 def download(name):
@@ -486,6 +529,8 @@ def load_model(name, num_threads=4, device=None, fp32=False, repo=None):
         paths["quantize"] = spec["quantize"]
     if "language" in spec:
         paths["language"] = spec["language"]
+    if "english_only" in spec:
+        paths["english_only"] = spec["english_only"]
     if fp32:
         paths["fp32"] = True
     return FAMILIES[spec["family"]](paths, num_threads, device)

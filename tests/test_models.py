@@ -45,7 +45,7 @@ def test_registry_entries_are_complete():
     for name, spec in models.MODELS.items():
         assert spec["family"] in models.FAMILIES, name
         assert spec["repo"] and isinstance(spec["files"], list), name
-        if spec["family"] not in {"hf_w2vbert", "hf_whisper", "nemo_ctc", "nemo_rnnt"}:  # the PyTorch model uses from_pretrained, so it lists no files
+        if spec["family"] not in {"hf_w2vbert", "hf_ctc", "hf_whisper", "hf_moonshine", "nemo_ctc", "nemo_rnnt"}:  # the PyTorch model uses from_pretrained, so it lists no files
             assert spec["files"], name
 
 
@@ -322,3 +322,123 @@ def test_nemo_models_load_the_class_named_by_model_class(monkeypatch):
 def test_english_whisper_models_decode_in_english():
     for name in ("whisper-en-cdli", "whisper-large-v3"):
         assert models.MODELS[name]["family"] == "hf_whisper" and models.MODELS[name]["language"] == "en"
+
+
+ENGLISH_SWEEP = {"whisper-tiny-en": "hf_whisper", "whisper-base-en": "hf_whisper", "whisper-small-en": "hf_whisper",
+                 "whisper-tiny.en": "hf_whisper", "whisper-base.en": "hf_whisper", "whisper-small.en": "hf_whisper",
+                 "distil-small.en": "hf_whisper", "moonshine-tiny": "hf_moonshine", "moonshine-base": "hf_moonshine",
+                 "wav2vec2-base-960h": "hf_ctc", "parakeet-ctc-0.6b": "nemo_ctc", "parakeet-tdt-0.6b-v2": "nemo_rnnt",
+                 "fastconformer-ctc-en": "nemo_ctc", "whisper-small-cdli-ke-en": "hf_whisper",
+                 "whisper-small-cdli-ug-en": "hf_whisper", "whisper-tiny-cdli-ke-en": "hf_whisper"}
+
+
+def test_english_sweep_models_are_registered_with_a_known_family():
+    for name, family in ENGLISH_SWEEP.items():
+        assert models.MODELS[name]["family"] == family and family in models.FAMILIES
+
+
+def test_english_sweep_models_decode_english_one_way_only():
+    # Each English model has either a language token "en" or is English-only (no token), never both and never none.
+    for name, spec in models.MODELS.items():
+        if name in ENGLISH_SWEEP and spec["family"] in ("hf_whisper", "hf_moonshine"):
+            assert ("language" in spec) != ("english_only" in spec), name
+            assert "language" not in spec or spec["language"] == "en", name
+
+
+def test_load_model_passes_the_english_only_flag(monkeypatch):
+    seen = []
+
+    class Recorder:
+        def __init__(self, paths, num_threads, device):
+            seen.append(paths)
+
+    monkeypatch.setitem(models.FAMILIES, "hf_whisper", Recorder)
+    models.load_model("whisper-tiny.en")
+    models.load_model("whisper-tiny-en")
+    assert seen[0]["english_only"] is True and "language" not in seen[0]
+    assert seen[1]["language"] == "en" and "english_only" not in seen[1]
+
+
+class FakeGenerationConfig:
+    pass
+
+
+class FakeSeq2Seq:
+    def __init__(self):
+        self.generation_config = FakeGenerationConfig()
+        self.calls = []
+
+    def to(self, *args):
+        return self
+
+    def eval(self):
+        return self
+
+    def generate(self, feats, max_new_tokens, **kwargs):
+        self.calls.append((tuple(feats.shape), max_new_tokens, kwargs))
+        return [[0]]
+
+
+def fake_transformers(monkeypatch, seq2seq):
+    """Replace transformers' Auto classes, so HfWhisper and HfMoonshine can be built without downloads."""
+    import types
+
+    import torch
+
+    class Processor:
+        feature_extractor = staticmethod(lambda a, sampling_rate, return_tensors: types.SimpleNamespace(
+            input_features=torch.zeros(1, 80, 3000)))
+
+        def __call__(self, a, sampling_rate, return_tensors):
+            return types.SimpleNamespace(input_values=torch.zeros(1, len(a)))
+
+        def batch_decode(self, ids, skip_special_tokens):
+            return [" some text "]
+
+    module = types.ModuleType("transformers")
+    module.AutoProcessor = types.SimpleNamespace(from_pretrained=lambda repo: Processor())
+    module.AutoModelForSpeechSeq2Seq = types.SimpleNamespace(from_pretrained=lambda repo, **kw: seq2seq)
+    monkeypatch.setitem(sys.modules, "transformers", module)
+
+
+def test_english_only_whisper_gets_no_language_or_task_token(monkeypatch):
+    model = FakeSeq2Seq()
+    fake_transformers(monkeypatch, model)
+    w = models.HfWhisper({"repo": "x", "english_only": True}, 1, "cpu")
+    gc = model.generation_config
+    assert not hasattr(gc, "language") and not hasattr(gc, "task")
+    assert (gc.num_beams, gc.do_sample) == (1, False) and w.language == "en"
+
+
+def test_multilingual_whisper_still_gets_its_language_token(monkeypatch):
+    model = FakeSeq2Seq()
+    fake_transformers(monkeypatch, model)
+    models.HfWhisper({"repo": "x", "language": "en"}, 1, "cpu")
+    models.HfWhisper({"repo": "y"}, 1, "cpu")  # the shared fake model now holds the last settings: Swahili default
+    assert (model.generation_config.language, model.generation_config.task) == ("sw", "transcribe")
+
+
+def test_whisper_reads_padded_features_with_the_fixed_token_limit(monkeypatch):
+    model = FakeSeq2Seq()
+    fake_transformers(monkeypatch, model)
+    w = models.HfWhisper({"repo": "x", "language": "en"}, 1, "cpu")
+    assert w.transcribe([np.zeros(16000 * 5, dtype=np.float32)]) == ["some text"]
+    assert model.calls == [((1, 80, 3000), 444, {})]
+
+
+def test_moonshine_reads_raw_audio_with_a_limit_that_grows_with_length(monkeypatch):
+    model = FakeSeq2Seq()
+    fake_transformers(monkeypatch, model)
+    m = models.HfMoonshine({"repo": "x", "english_only": True}, 1, "cpu")
+    m.transcribe([np.zeros(16000 * 10, dtype=np.float32), np.zeros(16000 * 25, dtype=np.float32)])
+    assert [(shape, limit) for shape, limit, _ in model.calls] == [((1, 160000), 65), ((1, 400000), 162)]
+    assert m.token_limit(np.zeros(100, dtype=np.float32)) == 1  # never zero for a very short clip
+
+
+def test_moonshine_uses_the_loop_fix_like_whisper(monkeypatch):
+    model = FakeSeq2Seq()
+    fake_transformers(monkeypatch, model)
+    m = models.HfMoonshine({"repo": "x", "english_only": True}, 1, "cpu")
+    m.processor.batch_decode = lambda ids, skip_special_tokens: ["so so so " * 40]
+    m.transcribe([np.zeros(16000 * 4, dtype=np.float32)])
+    assert m.last_fixed == [True] and model.calls[1][2] == {"no_repeat_ngram_size": 4}
