@@ -83,3 +83,14 @@ def test_english_finetune_registry_entries():
     for name in ("whisper-small-ug-en-ft", "whisper-small-en-ft"):
         spec = models.MODELS[name]
         assert spec["family"] == "hf_whisper" and spec["language"] == "en" and spec["repo"].endswith(f"{name}/best")
+
+
+def test_init_wandb_works_with_the_whisper_arguments(monkeypatch):
+    # The first full runs failed here: the shared w2v-BERT helper read --effective_batch, which this script does not have.
+    import types
+
+    seen = {}
+    monkeypatch.setitem(sys.modules, "wandb", types.SimpleNamespace(init=lambda config: seen.update(config)))
+    a = fw.parse_args(["--run_name", "r", "--base", "b", "--batch", "8", "--accum", "2"])
+    fw.init_wandb(a)
+    assert seen["effective_batch"] == 16 and seen["script_args"]["base"] == "b" and "git_commit" in seen

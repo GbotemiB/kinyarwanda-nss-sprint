@@ -17,8 +17,8 @@ import torch
 
 import config
 import train_data
-from finetune_w2vbert import (fetch_last_checkpoint, find_resume_checkpoint, git_commit, hub_args, init_wandb, peak_memory_callback,
-                              report_to, setup_wandb, word_char_error)
+from finetune_w2vbert import (fetch_last_checkpoint, find_resume_checkpoint, git_commit, hub_args, peak_memory_callback, report_to,
+                              setup_wandb, word_char_error)
 from make_sample import decode_audio
 
 SR = 16000
@@ -109,6 +109,14 @@ def make_compute_metrics(tokenizer):
         return word_char_error(tokenizer.batch_decode(preds, skip_special_tokens=True),
                                tokenizer.batch_decode(labels, skip_special_tokens=True))
     return compute
+
+
+def init_wandb(a):
+    """Start the wandb run with our settings in its config (Trainer then logs into it). The w2v-BERT version reads
+    --effective_batch, which this script does not have."""
+    import wandb
+
+    wandb.init(config={"git_commit": git_commit(), "effective_batch": a.batch * a.accum, "script_args": vars(a)})
 
 
 def build_training_args(a, output_dir, cuda):
