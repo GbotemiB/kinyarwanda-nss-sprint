@@ -34,6 +34,7 @@ def prepare(df):
     df["raw_n"] = df["prediction_raw"].map(normalise)
     df = df[df["ref_n"] != ""].copy()
     df["utt_wer"] = [min(1.0, jiwer.wer(r, p)) for r, p in zip(df["ref_n"], df["pred_n"])]
+    df["raw_utt_wer"] = [min(1.0, jiwer.wer(r, p)) for r, p in zip(df["ref_n"], df["raw_n"])]
     df["ref_c"] = df["reference"].map(normalise_cdli)
     df["pred_c"] = df["prediction"].map(normalise_cdli)
     df["raw_c"] = df["prediction_raw"].map(normalise_cdli)
@@ -58,6 +59,8 @@ def score(df):
         "utt_WER": round(df["utt_wer"].mean() * 100, 1),
         "raw_WER": round(jiwer.wer(refs, list(df["raw_n"])) * 100, 1),
         "raw_CER": round(jiwer.cer(refs, list(df["raw_n"])) * 100, 1),
+        # Plain greedy text, plain normaliser: the CDLI English model cards score this way (no apostrophe step).
+        "raw_utt_WER": round(df["raw_utt_wer"].mean() * 100, 1),
         "loops": int(sum(models.looks_like_loop(t) for t in df["prediction_raw"])),
         "median_s_per_clip": round(df["seconds"].median(), 2),
         # CDLI model-card scoring. raw_ is the plain greedy text, which is what CDLI's numbers are based on.

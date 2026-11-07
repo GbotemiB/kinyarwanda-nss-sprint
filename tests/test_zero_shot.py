@@ -215,3 +215,18 @@ def test_runs_dir_on_kaggle_is_the_uncapped_temp_folder(monkeypatch):
     monkeypatch.setattr(config, "PLATFORM", "kaggle")
     assert config._runs_dir() == Path("/kaggle/temp/runs")
     assert config._results_dir() == Path("/kaggle/working/results")  # results stay in the saved output folder
+
+
+def test_output_paths_keep_the_languages_apart():
+    ky_dir, ky_sum = zero_shot.output_paths("ky")
+    en_dir, en_sum = zero_shot.output_paths("en")
+    assert (ky_dir, ky_sum) == (zero_shot.OUT_DIR, zero_shot.SUMMARY_CSV)
+    assert en_dir.name == "zero_shot_en" and en_sum.name == "zero_shot_en_summary.csv"
+
+
+def test_raw_utterance_wer_scores_the_plain_greedy_text():
+    df = pd.DataFrame({"audio_id": ["a", "b"], "speaker_id": "s", "prompt_type": "text prompt", "audio_length": 1.0,
+                       "reference": ["the cat sat", "a dog"], "prediction": ["the cat sat", "a dog"],
+                       "prediction_raw": ["the cat", "a dog a dog a dog"], "loop_fixed": [False, True], "seconds": 0.1})
+    s = scoring.score(scoring.prepare(df))
+    assert s["utt_WER"] == 0.0 and s["raw_utt_WER"] == round((1 / 3 + 1.0) / 2 * 100, 1)

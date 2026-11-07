@@ -82,6 +82,24 @@ MODELS = {
         "repo": "cdli/whisper-large-v3_finetuned_kinyarwanda_nonstandard_speech_v1.0",  # CDLI baseline, 6.2 GB
         "files": [],
     },
+    "whisper-en-cdli": {
+        "family": "hf_whisper",
+        "repo": "cdli/whisper-large-v3_finetuned_rwandan_english_nonstandard_speech_v1.0",  # CDLI English baseline, 6.2 GB
+        "files": [],
+        "language": "en",
+    },
+    "whisper-tiny-en": {
+        "family": "hf_whisper",
+        "repo": "openai/whisper-tiny",  # 39M, multilingual tiny decoded in English (plumbing checks and the small-model sweep)
+        "files": [],
+        "language": "en",
+    },
+    "whisper-large-v3": {
+        "family": "hf_whisper",
+        "repo": "openai/whisper-large-v3",  # the unadapted base model (CDLI's English "unadapted" row), 6.2 GB
+        "files": [],
+        "language": "en",
+    },
     "whisper-small-cdli": {
         "family": "hf_whisper",
         "repo": "cdli/whisper-small_finetuned_rwandan_kinyarwanda_nonstandard_speech_v1.0",  # CDLI small, 0.97 GB

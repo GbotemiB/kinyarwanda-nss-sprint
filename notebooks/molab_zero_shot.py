@@ -1,7 +1,7 @@
-# Zero-shot scoring of one registry model on molab (marimo cloud notebook, Blackwell GPU), for example whisper-ky-leophill.
-# One button: clone the repo, install (torch held fixed), run src/zero_shot.py on the test split, upload the per-clip CSV and the
+# Zero-shot scoring of registry models on molab (marimo cloud notebook, Blackwell GPU), Kinyarwanda or Rwandan English (LANGUAGE).
+# One button: clone the repo, install (torch held fixed), run src/zero_shot.py on the test split for each model, upload the per-clip CSVs and the
 # summary to a PRIVATE Hugging Face repo (the per-clip file holds the test transcripts, so it must never go to a public repo).
-# Run with SMOKE = True first (20 clips), then SMOKE = False (all 1,169 test clips). A rerun skips the clips already done.
+# Run with SMOKE = True first (20 clips), then SMOKE = False (the whole test split). A rerun skips the clips already done.
 # Tokens go into masked boxes. They are not saved in this file and they are hidden from the printed output.
 import marimo
 
@@ -11,7 +11,6 @@ app = marimo.App()
 
 @app.cell
 def _():
-    import csv
     import marimo as mo
     import os
     import subprocess
@@ -21,7 +20,7 @@ def _():
     from importlib import metadata
     from pathlib import Path
 
-    return Path, csv, metadata, mo, os, subprocess, sys, tempfile, time
+    return Path, metadata, mo, os, subprocess, sys, tempfile, time
 
 
 @app.cell
@@ -29,13 +28,14 @@ def _(Path, os, tempfile):
     # SETTINGS
     BRANCH = "feat/nemo-kaggle"
     REPO = "GbotemiB/kinyarwanda-nss-sprint"
-    MODEL = "whisper-ky-leophill"          # any name in src/models.py MODELS. leophill decodes with its own Shona token
-    SMOKE = True                           # True: 20 test clips. False: the whole test split (1,169 clips)
+    LANGUAGE = "en"                        # "ky" (Kinyarwanda) or "en" (Rwandan English)
+    MODELS = ["whisper-en-cdli", "whisper-large-v3"]   # names in src/models.py MODELS, scored one after the other
+    SMOKE = True                           # True: 20 test clips. False: the whole test split (Kinyarwanda 1,169, English 1,115 clips)
     HUB = "oluwagbotty/zero-shot-results"  # PRIVATE repo for the per-clip CSVs (they hold the test transcripts)
     N_FLAGS = ["--n", "20"] if SMOKE else ["--all"]
     _here = Path.cwd()
     WORK = (_here if os.access(_here, os.W_OK) else Path(tempfile.gettempdir())) / "work"
-    return BRANCH, HUB, MODEL, N_FLAGS, REPO, SMOKE, WORK
+    return BRANCH, HUB, LANGUAGE, MODELS, N_FLAGS, REPO, SMOKE, WORK
 
 
 @app.cell
@@ -46,6 +46,8 @@ def _(os, subprocess, time):
         start = time.time()
         proc = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         for line in proc.stdout:
+            if "seem to have been set" in line:  # transformers prints this once per Whisper clip; it is harmless
+                continue
             for secret in secrets:
                 line = line.replace(secret, "<token>")
             print(line, end="", flush=True)
@@ -66,9 +68,9 @@ def _(mo):
 
 
 @app.cell
-def _(HUB, MODEL, SMOKE, gh_token, go, hf_token, mo):
+def _(HUB, LANGUAGE, MODELS, SMOKE, gh_token, go, hf_token, mo):
     mo.vstack([
-        mo.md(f"## Zero-shot scoring on molab\nModel **{MODEL}**, {'SMOKE: 20 test clips' if SMOKE else 'FULL: all 1,169 test clips'}. "
+        mo.md(f"## Zero-shot scoring on molab\nLanguage **{LANGUAGE}**, models **{', '.join(MODELS)}**, {'SMOKE: 20 test clips' if SMOKE else 'FULL: the whole test split'}. "
               f"Results go to the private repo `{HUB}`.\n\nType both tokens, then press the button once. Progress prints in the console panel."),
         hf_token, gh_token, go,
     ])
@@ -127,32 +129,39 @@ def _(WORK, metadata, repo_dir, sh, sys):
 
 
 @app.cell
-def _(MODEL, N_FLAGS, constraints, repo_dir, sh, sys):
+def _(LANGUAGE, MODELS, N_FLAGS, constraints, repo_dir, sh, sys):
     assert constraints.exists()
-    # The same scoring as every other model (greedy, CDLI-style columns, loop check). The first run downloads the model (6.2 GB for
-    # Whisper large) and the test audio.
-    score_seconds = sh([sys.executable, "src/zero_shot.py", MODEL, *N_FLAGS, "--device", "cuda"], cwd=str(repo_dir))
+    # The same scoring as every other model (greedy, 444 new tokens, loop check). The first run of each model downloads it (6.2 GB for
+    # Whisper large) and the test audio. A rerun skips the clips already done.
+    score_seconds = 0.0
+    for _model in MODELS:
+        score_seconds += sh([sys.executable, "src/zero_shot.py", _model, "--language", LANGUAGE, *N_FLAGS, "--device", "cuda"], cwd=str(repo_dir))
     return (score_seconds,)
 
 
 @app.cell
-def _(HUB, MODEL, csv, mo, os, repo_dir, score_seconds):
+def _(HUB, LANGUAGE, MODELS, mo, os, repo_dir, score_seconds):
+    import pandas as pd
     from huggingface_hub import HfApi
 
-    # Upload to the PRIVATE repo. Stop if the repo exists and is public: the per-clip file holds the test transcripts.
+    import zero_shot
+
+    # Upload to the PRIVATE repo. Stop if the repo exists and is public: the per-clip files hold the test transcripts.
     _api = HfApi(token=os.environ["HF_TOKEN"])
     _api.create_repo(HUB, private=True, exist_ok=True)
     assert _api.model_info(HUB).private, f"{HUB} is public: nothing was uploaded. Use a private repo."
     _results = repo_dir / "results"
-    _files = [_results / "zero_shot" / f"{MODEL}.csv", _results / "zero_shot_summary.csv"]
-    for _f in _files:
+    _out_dir, _summary = zero_shot.output_paths(LANGUAGE)
+    _out_dir, _summary = _results / _out_dir.name, _results / _summary.name
+    for _f in [*(_out_dir / f"{_m}.csv" for _m in MODELS), _summary]:
         _api.upload_file(path_or_fileobj=str(_f), path_in_repo=f"results/{_f.relative_to(_results)}", repo_id=HUB)
         print("uploaded", _f.relative_to(_results), "to", HUB)
-    _rows = [r for r in csv.DictReader(open(_results / "zero_shot_summary.csv")) if r["model"] == MODEL]
-    _row = _rows[-1]
-    _keys = ["model", "split", "clips", "WER_cdli", "CER_cdli", "utt_WER_cdli", "raw_WER_cdli", "loops", "median_s_per_clip", "peak_memory_gb"]
-    mo.md(f"### Done in {score_seconds / 60:.0f} min\n| " + " | ".join(_keys) + " |\n|" + "---|" * len(_keys) + "\n| "
-          + " | ".join(str(_row[k]) for k in _keys) + " |\n\nThe per-clip CSV is in the private repo `" + HUB + "`.")
+    # English: CDLI scores with the plain normaliser (WER, raw_WER, raw_utt_WER). Kinyarwanda: the CDLI-style columns.
+    _keys = (["model", "clips", "raw_WER", "raw_utt_WER", "WER", "utt_WER", "CER", "loops", "median_s_per_clip", "peak_memory_gb"] if LANGUAGE == "en"
+             else ["model", "clips", "raw_WER_cdli", "raw_utt_WER_cdli", "WER_cdli", "utt_WER_cdli", "CER_cdli", "loops", "median_s_per_clip", "peak_memory_gb"])
+    _table = pd.read_csv(_summary)
+    _table = _table[_table["model"].isin(MODELS)][_keys]
+    mo.md(f"### Done in {score_seconds / 60:.0f} min\n```\n{_table.to_string(index=False)}\n```\n\nThe per-clip CSVs are in the private repo `{HUB}`.")
     return
 
 

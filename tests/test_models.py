@@ -317,3 +317,8 @@ def test_nemo_models_load_the_class_named_by_model_class(monkeypatch):
     models.NemoCtc({"repo": "a.nemo"}, 1, "cpu")
     models.NemoRnnt({"repo": "b.nemo"}, 1, "cpu")
     assert asked == [("ctc", "a.nemo"), ("rnnt", "b.nemo")]
+
+
+def test_english_whisper_models_decode_in_english():
+    for name in ("whisper-en-cdli", "whisper-large-v3"):
+        assert models.MODELS[name]["family"] == "hf_whisper" and models.MODELS[name]["language"] == "en"
