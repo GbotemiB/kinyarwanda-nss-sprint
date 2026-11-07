@@ -1,0 +1,10 @@
+speaker,severity,clips,WER_before,WER_after,change
+RW002,Moderate,123,37.7,38.7,1.0
+RW011,Severe,142,56.1,45.1,-11.0
+RW013,Moderate,125,47.5,52.0,4.5
+RW014,Severe,129,43.4,24.7,-18.7
+RW016,Mild,132,34.6,38.7,4.1
+RW021,Mild,165,34.6,35.8,1.2
+RW023,Moderate,95,30.6,38.6,8.1
+RW024,Mild,117,50.9,49.9,-1.0
+RW031,Severe,141,40.3,47.7,7.4

@@ -35,3 +35,17 @@ docs/
 # pixi
 .pixi/
 wandb/
+
+# Per-clip results hold test and dev transcripts (CDLI terms: the dataset and its transcripts must not be shared).
+# They stay on the local machine and in the private Hub repo oluwagbotty/zero-shot-results; only summary tables are committed.
+results/zero_shot/
+results/zero_shot_en/
+results/phrase_match_*_raw.csv
+results/phrase_match_*_fluent.csv
+results/variants/variant_pairs.csv
+results/variants/join_pairs.csv
+results/finetune/
+results/finetune_smoke/
+results/lm_decode_*/*.csv
+!results/lm_decode_*/tuning_*.csv
+results/personalise/
