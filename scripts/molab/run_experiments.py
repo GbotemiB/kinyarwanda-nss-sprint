@@ -110,11 +110,41 @@ def onnx_command(exp, runs_dir, work):
 
 
 def result_patterns(exp):
-    """The result files of one experiment (paths below results/) for the private results repo."""
+    """The per-clip result files of one experiment (paths below results/) for the private results repo. The summary table is not in this
+    list: upload_summary merges the experiment's rows into the copy on the Hub instead of replacing it."""
     folder = "zero_shot" if exp["language"] == "ky" else f"zero_shot_{exp['language']}"
-    summary = "zero_shot_summary.csv" if exp["language"] == "ky" else f"zero_shot_{exp['language']}_summary.csv"
-    return [f"{folder}/{exp['name']}.csv", f"{folder}/{exp['name']}-lm-*.csv", f"{folder}/validation/{exp['name']}.csv", summary,
+    return [f"{folder}/{exp['name']}.csv", f"{folder}/{exp['name']}-lm-*.csv", f"{folder}/validation/{exp['name']}.csv",
             f"lm_decode_{exp['language']}/*{exp['name']}*"]
+
+
+def own_rows(summary, name):
+    """The summary rows of one experiment: its greedy run and its language model runs (name-lm-...), not other experiments that only
+    share the prefix (name-s2)."""
+    return summary[(summary["model"] == name) | summary["model"].str.startswith(name + "-lm-")]
+
+
+def upload_summary(api, repo_id, language, name, work):
+    """Merge this experiment's summary rows into the summary table on the Hub. The local table can be older than the Hub one (a restart
+    checks out the committed copy, and two workers write the same table), so it must never replace the Hub copy."""
+    import tempfile
+
+    import pandas as pd
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.errors import EntryNotFoundError
+
+    import rebuild_summary
+    import zero_shot
+
+    _, summary_csv = zero_shot.output_paths(language)
+    path_in_repo = f"results/{Path(summary_csv).name}"
+    try:
+        hub = pd.read_csv(hf_hub_download(repo_id, path_in_repo, force_download=True))
+    except EntryNotFoundError:
+        hub = None
+    merged = rebuild_summary.merge(hub, own_rows(pd.read_csv(summary_csv), name))
+    out = Path(tempfile.mkdtemp(dir=work)) / Path(summary_csv).name
+    merged.to_csv(out, index=False)
+    api.upload_file(path_or_fileobj=str(out), path_in_repo=path_in_repo, repo_id=repo_id, commit_message=f"{name} summary rows")
 
 
 def is_public(exp):
@@ -266,9 +296,9 @@ def prepare_repo(api, repo_id, private):
     assert api.model_info(repo_id).private == private, f"{repo_id}: visibility is not {'private' if private else 'public'}"
 
 
-def upload(api, repo_id, folder, patterns, message, private=True):
+def upload(api, repo_id, folder, patterns, message, private=True, path_in_repo=None):
     prepare_repo(api, repo_id, private)
-    api.upload_folder(folder_path=str(folder), repo_id=repo_id, allow_patterns=patterns, commit_message=message)
+    api.upload_folder(folder_path=str(folder), repo_id=repo_id, allow_patterns=patterns, commit_message=message, path_in_repo=path_in_repo)
 
 
 def free_private_checkpoint(api, repo_id):
@@ -318,7 +348,8 @@ def run_experiment(exp, runner, api, runs_dir, results_dir):
         (run_dir / "README.md").write_text(model_card(exp, test, dev))
     upload(api, f"{user}/{name}", run_dir, ["best.nemo", "best/*", "summary.json", "README.md"], "best model by validation WER, summary and card",
            private)
-    upload(api, f"{user}/zero-shot-results", results_dir, result_patterns(exp), f"{name} scores")  # private: holds transcripts
+    upload(api, f"{user}/zero-shot-results", results_dir, result_patterns(exp), f"{name} scores", path_in_repo="results")  # private
+    upload_summary(api, f"{user}/zero-shot-results", lang, name, runner.work)
     record = {"experiment": {k: v for k, v in exp.items()}, "git_commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
               capture_output=True, text=True).stdout.strip(), "public": not private, "test": test, "dev": dev, "failed_steps": failed,
               "finished": time.strftime("%Y-%m-%d %H:%M:%S")}

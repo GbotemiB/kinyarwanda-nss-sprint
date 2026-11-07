@@ -115,10 +115,18 @@ def test_scoring_runs_dev_then_test_with_the_saved_weights_under_the_experiment_
 
 
 def test_result_patterns_follow_the_language_folders():
-    assert rx.result_patterns(_by_name()["nemo-ctc-ky-ft-10ep"])[:4] == [
+    assert rx.result_patterns(_by_name()["nemo-ctc-ky-ft-10ep"]) == [
         "zero_shot/nemo-ctc-ky-ft-10ep.csv", "zero_shot/nemo-ctc-ky-ft-10ep-lm-*.csv", "zero_shot/validation/nemo-ctc-ky-ft-10ep.csv",
-        "zero_shot_summary.csv"]
-    assert rx.result_patterns(_by_name()["parakeet-ctc-en-ft-10ep"])[3] == "zero_shot_en_summary.csv"
+        "lm_decode_ky/*nemo-ctc-ky-ft-10ep*"]
+    assert rx.result_patterns(_by_name()["parakeet-ctc-en-ft-10ep"])[0] == "zero_shot_en/parakeet-ctc-en-ft-10ep.csv"
+    assert not any("summary" in p for p in rx.result_patterns(_by_name()["parakeet-ctc-en-ft-10ep"]))  # merged, never replaced
+
+
+def test_own_rows_take_the_run_and_its_language_model_rows_but_not_seed_repeats():
+    import pandas as pd
+
+    s = pd.DataFrame({"model": ["p-10ep", "p-10ep-lm-mix", "p-10ep-s2", "p-10ep-s2-lm-cv", "other"]})
+    assert list(rx.own_rows(s, "p-10ep")["model"]) == ["p-10ep", "p-10ep-lm-mix"]
 
 
 def test_is_done_needs_the_done_file_and_treats_a_missing_repo_as_not_done():
