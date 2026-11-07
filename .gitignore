@@ -49,3 +49,5 @@ results/finetune_smoke/
 results/lm_decode_*/*.csv
 !results/lm_decode_*/tuning_*.csv
 results/personalise/
+results/noise_ky/
+results/noise_en/

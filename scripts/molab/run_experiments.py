@@ -22,6 +22,16 @@ W2VBERT_BASE = "badrex/w2v-bert-2.0-kinyarwanda-asr"  # fixed in src/finetune_w2
 LM_REPOS = {"en": "english-ngram-lms", "ky": "kinyarwanda-ngram-lms"}  # private repos with cv_5gram.bin and mix_5gram.bin
 TRAIN_WEIGHT = 20  # the mix corpus repeats the train transcripts this many times (as when the language models were built)
 DONE_FILE = "experiment.json"
+# Licence of each start model (from its Hugging Face card, checked 7 Nov 2026). A model fine-tuned from a start model with a known licence
+# goes to a PUBLIC repo with a model card (the CDLI terms allow publishing trained models with the attribution below; the dataset and
+# its transcripts are never uploaded). The CDLI Ugandan and Kenyan Whisper small cards state no licence, so their fine-tunes stay
+# private until CDLI confirms one. Per-clip results (they hold transcripts) and the mix language models always stay private.
+BASE_LICENCES = {"openai/whisper-small": "apache-2.0", "nvidia/stt_en_fastconformer_ctc_large": "cc-by-4.0",
+                 "nvidia/parakeet-ctc-0.6b": "cc-by-4.0", "nvidia/parakeet-tdt-0.6b-v2": "cc-by-4.0",
+                 "nvidia/stt_rw_conformer_ctc_large": "cc-by-4.0", "badrex/w2v-bert-2.0-kinyarwanda-asr": "cc-by-4.0"}
+ATTRIBUTION = ("Data sourced from the CDLI Non-Standard Speech Dataset, Centre for Digital Language Inclusion, UCL, 2025. "
+               "This project was funded by UK International Development through the AT2030 Programme with support from Google.org.")
+DATASETS = {"ky": "cdli/rwandan_kinyarwanda_nonstandard_speech_v1.0", "en": "cdli/rwandan_english_nonstandard_speech_v1.0"}
 
 
 def load_experiments(path):
@@ -107,6 +117,95 @@ def result_patterns(exp):
             f"lm_decode_{exp['language']}/*{exp['name']}*"]
 
 
+def is_public(exp):
+    """Public only when the start model's licence is known."""
+    return exp["base"] in BASE_LICENCES
+
+
+def model_card(exp, test, dev):
+    """README.md of a public model repo: what it is, data and attribution, settings, results, limits. test and dev are summary rows."""
+    lang_name = {"ky": "Kinyarwanda", "en": "Rwandan English"}[exp["language"]]
+    library = "nemo" if exp["kind"].startswith("nemo") else "transformers"
+    weights = "best.nemo" if exp["kind"].startswith("nemo") else "the best/ folder"
+    pct = lambda row, k: f"{row[k]:.1f}" if row and k in row and row[k] == row[k] else "n/a"
+    cdli = exp["language"] == "ky"
+    head = ["Split", "Pooled WER (%)", "CER (%)", "Per-utterance WER (%)", "Per-utterance CER (%)", "Loops"]
+    lines = [f"| {name} | {pct(r, 'WER')} | {pct(r, 'CER')} | {pct(r, 'utt_WER')} | {pct(r, 'utt_CER')} | {r['loops'] if r else 'n/a'} |"
+             for name, r in (("test (9 speakers)", test), ("dev (6 speakers)", dev))]
+    if cdli and test:
+        lines.append(f"| test, CDLI-style normaliser | {pct(test, 'WER_cdli')} | {pct(test, 'CER_cdli')} | {pct(test, 'utt_WER_cdli')} | n/a | {test['loops']} |")
+    return f"""---
+language:
+- {'rw' if cdli else 'en'}
+license: {BASE_LICENCES[exp['base']]}
+library_name: {library}
+pipeline_tag: automatic-speech-recognition
+base_model: {exp['base']}
+datasets:
+- {DATASETS[exp['language']]}
+tags:
+- automatic-speech-recognition
+- non-standard-speech
+- stuttering
+metrics:
+- wer
+- cer
+---
+
+# {exp['name']}: {lang_name} speech recognition fine-tuned on stuttered speech
+
+[{exp['base']}](https://huggingface.co/{exp['base']}) fine-tuned on the train split of the CDLI {lang_name} non-standard speech dataset,
+whose speakers are mostly young adults who stutter. Made for a research project on low-cost speech recognition for people who stutter
+(Rwanda Innovation Sprint, run by CDLI). The weights are in {weights}.
+
+## Results
+
+Greedy decoding, one recording at a time, scored with Whisper's basic text normaliser{' (and, for comparison with the CDLI model cards, their apostrophe step)' if cdli else ''}.
+Pooled WER counts all words together; per-utterance WER and CER are averages over recordings (each capped at 100%). Loops: recordings
+whose output repeats itself (a Whisper failure mode); CTC models cannot loop.
+
+| {' | '.join(head)} |
+|{'---|' * len(head)}
+{chr(10).join(lines)}
+
+With only 9 test speakers, differences below about 3 WER points between two models cannot be confirmed.
+
+## Training
+
+- Train split only; the dev split chose the checkpoint; the test split was scored once, after training. The `extra` split was never used, and no speaker is in more than one split.
+- Up to {exp['epochs']} epochs with early stopping on dev WER (patience {exp['patience']} evaluations), seed {exp['seed']}. Settings: {' '.join(exp['kind_args'] + exp['args']) or 'script defaults'}.
+- Code: `scripts/molab/run_experiments.py` and `experiments/finetune.yaml` of the project repository (experiment `{exp['name']}`).
+
+## Data and attribution
+
+{ATTRIBUTION}
+
+The dataset is [{DATASETS[exp['language']]}](https://huggingface.co/datasets/{DATASETS[exp['language']]}) (access is gated; accept the CDLI terms there).
+It is not included in this repository and cannot be shared from it. The recordings were made in Rwanda in 2026, indoors with low noise, on a
+tablet app, from picture prompts (free descriptions) and text prompts (read sentences).
+
+## Limitations
+
+- **Few speakers, narrow conditions.** 9 test speakers; mostly young adult men; quiet indoor recordings; read and picture-described speech, not conversation. Performance on children, other impairments, noisy places, phone audio or code-switched speech is not known.
+- **Verbatim targets.** Stutter repetitions are written out in the transcripts, and models trained on them may or may not write them; blocks and prolongations are not visible in text.
+- **Text prompts are easier.** The read sentences also appear in the train transcripts; picture-prompt results are the better guide for open speech.
+- **Not for decisions about people.** Do not use this model to diagnose or assess any speech condition, to identify speakers, or for clinical, legal or law enforcement decisions. The CDLI terms forbid re-identifying speakers and building voices that mimic a speaker. A wrong transcript can change the meaning of what a person said: show the text to the speaker before acting on it.
+"""
+
+
+def summary_rows(language, name):
+    """The test and dev summary rows of an experiment (None when missing)."""
+    import pandas as pd
+
+    import zero_shot
+
+    _, summary_csv = zero_shot.output_paths(language)
+    rows = pd.read_csv(summary_csv)
+    pick = lambda split: rows[(rows["model"] == name) & (rows["split"].fillna("test") == split)].to_dict("records")
+    test, dev = pick("test"), pick("validation")
+    return (test[-1] if test else None), (dev[-1] if dev else None)
+
+
 def is_done(api, repo_id):
     """True if the experiment's Hub repo exists and holds experiment.json."""
     from huggingface_hub.errors import RepositoryNotFoundError
@@ -159,24 +258,38 @@ def lm_inputs(runner, api, language, token):
     return files, corpora
 
 
-def upload(api, repo_id, folder, patterns, message):
-    api.create_repo(repo_id, private=True, exist_ok=True)
-    assert api.model_info(repo_id).private, f"{repo_id} is public: nothing uploaded"
+def prepare_repo(api, repo_id, private):
+    """Create the repo with the wanted visibility, or switch an existing one to it."""
+    api.create_repo(repo_id, private=private, exist_ok=True)
+    if api.model_info(repo_id).private != private:
+        api.update_repo_settings(repo_id, private=private)
+    assert api.model_info(repo_id).private == private, f"{repo_id}: visibility is not {'private' if private else 'public'}"
+
+
+def upload(api, repo_id, folder, patterns, message, private=True):
+    prepare_repo(api, repo_id, private)
     api.upload_folder(folder_path=str(folder), repo_id=repo_id, allow_patterns=patterns, commit_message=message)
+
+
+def free_private_checkpoint(api, repo_id):
+    """After a private run is done: drop the resume checkpoint (about 3 GB for Whisper with its optimizer state) and squash the history,
+    since deleted files still count against the private storage limit until the history is squashed."""
+    if any(f.startswith("last-checkpoint/") for f in api.list_repo_files(repo_id)):
+        api.delete_folder("last-checkpoint", repo_id=repo_id, commit_message="drop the resume checkpoint (run is done)")
+    api.super_squash_history(repo_id=repo_id)
 
 
 def run_experiment(exp, runner, api, runs_dir, results_dir):
     """All steps of one experiment. Returns the list of failed steps (empty when everything worked)."""
-    import pandas as pd
-
-    import zero_shot
-
     name, lang, user, failed = exp["name"], exp["language"], runner.hub_user, []
     token = os.environ["HF_TOKEN"] if "HF_TOKEN" in os.environ else None
     if exp["kind"].startswith("nemo") and not (manifest_dir(runner.work, lang) / "validation.json").exists():
         if not runner.sh(f"manifests {lang}", [sys.executable, "src/make_nemo_manifests.py", "--language", lang,
                                                "--out", str(manifest_dir(runner.work, lang)), "--splits", "train", "validation"]):
             return ["manifests"]
+    private = not is_public(exp)
+    if not runner.dry_run:
+        prepare_repo(api, f"{user}/{name}", private)  # before training, so checkpoint pushes land in a repo with the right visibility
     fetch = fetch_command(exp, user)
     if fetch:
         runner.sh(f"{name}: fetch checkpoint", fetch)  # nothing to fetch is fine: the run starts from the beginning
@@ -194,23 +307,26 @@ def run_experiment(exp, runner, api, runs_dir, results_dir):
     if exp["onnx"]:
         out = runner.work / "onnx" / name
         if runner.sh(f"{name}: onnx", onnx_command(exp, runs_dir, runner.work)) and not runner.dry_run:
-            upload(api, f"{user}/{name}-onnx", out, ["model.onnx", "model.onnx.data", "labels.json", "check.json"], "ONNX export")
+            upload(api, f"{user}/{name}-onnx", out, ["model.onnx", "model.onnx.data", "labels.json", "check.json"], "ONNX export", private)
         elif not runner.dry_run:
             failed.append("onnx")
     if runner.dry_run:
         return failed
     run_dir = Path(runs_dir) / name
-    upload(api, f"{user}/{name}", run_dir, ["best.nemo", "best/*", "summary.json"], "best model by validation WER and its summary")
-    upload(api, f"{user}/zero-shot-results", results_dir, result_patterns(exp), f"{name} scores")
-    _, summary_csv = zero_shot.output_paths(lang)
-    rows = pd.read_csv(summary_csv)
-    test = rows[(rows["model"] == name) & (rows["split"].fillna("test") == "test")].to_dict("records")
+    test, dev = summary_rows(lang, name)
+    if not private:
+        (run_dir / "README.md").write_text(model_card(exp, test, dev))
+    upload(api, f"{user}/{name}", run_dir, ["best.nemo", "best/*", "summary.json", "README.md"], "best model by validation WER, summary and card",
+           private)
+    upload(api, f"{user}/zero-shot-results", results_dir, result_patterns(exp), f"{name} scores")  # private: holds transcripts
     record = {"experiment": {k: v for k, v in exp.items()}, "git_commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
-              capture_output=True, text=True).stdout.strip(), "test": test[-1] if test else None, "failed_steps": failed,
+              capture_output=True, text=True).stdout.strip(), "public": not private, "test": test, "dev": dev, "failed_steps": failed,
               "finished": time.strftime("%Y-%m-%d %H:%M:%S")}
     done = runner.work / f"{name}.{DONE_FILE}"
     done.write_text(json.dumps(record, indent=1, default=str))
     api.upload_file(path_or_fileobj=str(done), path_in_repo=DONE_FILE, repo_id=f"{user}/{name}", commit_message="experiment done")
+    if private:
+        free_private_checkpoint(api, f"{user}/{name}")
     return failed
 
 

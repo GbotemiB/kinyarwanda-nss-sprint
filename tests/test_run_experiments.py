@@ -151,3 +151,72 @@ def test_dry_run_of_the_whole_list_runs_nothing_and_reports_every_experiment(cap
 def test_only_rejects_unknown_names(tmp_path):
     with pytest.raises(AssertionError, match="not in"):
         rx.main(type("A", (), {"config": str(CONFIG), "work": str(tmp_path), "hub_user": "u", "only": ["nope"], "dry_run": True})())
+
+
+def test_only_models_from_start_models_with_a_known_licence_are_public():
+    exps = _by_name()
+    assert rx.is_public(exps["parakeet-ctc-en-ft-10ep"]) and rx.is_public(exps["w2vbert-ky-ft-10ep"])
+    assert rx.is_public(exps["whisper-small-en-ft-10ep"])  # openai/whisper-small, Apache-2.0
+    assert not rx.is_public(exps["whisper-small-ug-en-ft-10ep"])  # CDLI Ugandan model card states no licence
+    assert not rx.is_public(exps["whisper-small-ke-en-ft-10ep"])
+    assert all(e["base"] in rx.BASE_LICENCES or e["base"].startswith("cdli/") for e in exps.values()), "every start model needs a licence decision"
+
+
+def test_model_card_carries_the_attribution_results_and_the_no_diagnosis_rule():
+    e = _by_name()["nemo-ctc-ky-ft-10ep"]
+    test = {"WER": 39.1, "CER": 12.9, "utt_WER": 40.5, "utt_CER": 14.0, "loops": 0, "WER_cdli": 38.0, "CER_cdli": 12.5, "utt_WER_cdli": 39.9}
+    dev = {"WER": 45.0, "CER": 15.0, "utt_WER": 44.0, "utt_CER": 16.0, "loops": 0}
+    card = rx.model_card(e, test, dev)
+    assert card.startswith("---\nlanguage:\n- rw\nlicense: cc-by-4.0") and "base_model: nvidia/stt_rw_conformer_ctc_large" in card
+    assert rx.ATTRIBUTION in card and "cdli/rwandan_kinyarwanda_nonstandard_speech_v1.0" in card
+    assert "| test (9 speakers) | 39.1 | 12.9 | 40.5 | 14.0 | 0 |" in card and "| test, CDLI-style normaliser | 38.0 |" in card
+    assert "diagnose" in card and "cannot be shared" in card
+
+
+def test_model_card_works_without_results_and_for_english():
+    card = rx.model_card(_by_name()["parakeet-ctc-en-ft-10ep"], None, None)
+    assert "- en\nlicense: cc-by-4.0" in card and "| test (9 speakers) | n/a |" in card and "CDLI-style" not in card.split("## Results")[1].split("## Training")[0].split("|")[0]
+
+
+class FakeApi:
+    def __init__(self, private=None, files=()):
+        self.private, self.files, self.calls = private, list(files), []
+
+    def create_repo(self, repo_id, private, exist_ok):
+        self.calls.append(("create", private))
+        if self.private is None:
+            self.private = private
+
+    def model_info(self, repo_id):
+        return type("Info", (), {"private": self.private})()
+
+    def update_repo_settings(self, repo_id, private):
+        self.calls.append(("switch", private))
+        self.private = private
+
+    def list_repo_files(self, repo_id):
+        return self.files
+
+    def delete_folder(self, path, repo_id, commit_message):
+        self.calls.append(("delete", path))
+
+    def super_squash_history(self, repo_id):
+        self.calls.append(("squash",))
+
+
+def test_prepare_repo_creates_or_switches_to_the_wanted_visibility():
+    new = FakeApi()
+    rx.prepare_repo(new, "u/a", private=False)
+    assert new.private is False and ("switch", False) not in new.calls
+    old_private = FakeApi(private=True)
+    rx.prepare_repo(old_private, "u/a", private=False)
+    assert old_private.private is False and ("switch", False) in old_private.calls
+
+
+def test_free_private_checkpoint_deletes_the_resume_checkpoint_then_squashes():
+    api = FakeApi(private=True, files=["best/model.safetensors", "last-checkpoint/optimizer.pt"])
+    rx.free_private_checkpoint(api, "u/a")
+    assert api.calls == [("delete", "last-checkpoint"), ("squash",)]
+    no_ckpt = FakeApi(private=True, files=["best/model.safetensors"])
+    rx.free_private_checkpoint(no_ckpt, "u/a")
+    assert no_ckpt.calls == [("squash",)]
