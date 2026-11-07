@@ -230,3 +230,36 @@ def test_raw_utterance_wer_scores_the_plain_greedy_text():
                        "prediction_raw": ["the cat", "a dog a dog a dog"], "loop_fixed": [False, True], "seconds": 0.1})
     s = scoring.score(scoring.prepare(df))
     assert s["utt_WER"] == 0.0 and s["raw_utt_WER"] == round((1 / 3 + 1.0) / 2 * 100, 1)
+
+
+def test_utterance_cer_is_averaged_per_clip_and_capped_at_one():
+    # Clip 1: 1 wrong letter of 4 (0.25). Clip 2: 9 letters against 1 (capped at 1.0). Average 0.625; pooled CER is lower,
+    # because the long first reference dominates the pooled count.
+    df = scoring.prepare(_frame(["abcd", "a"], ["abxd", "xyz wvu q"]))
+    assert list(df["utt_cer"]) == [0.25, 1.0]
+    s = scoring.score(df)
+    assert s["utt_CER"] == 62.5 and s["CER"] != s["utt_CER"]
+
+
+def test_perfect_prediction_has_zero_utterance_cer_in_both_normalisers():
+    s = scoring.score(scoring.prepare(_frame(["n'abantu bose"], ["n'abantu bose"])))
+    assert s["utt_CER"] == 0 and s["utt_CER_cdli"] == 0
+
+
+def test_cdli_utterance_cer_forgives_the_elision_apostrophe():
+    s = scoring.score(scoring.prepare(_frame(["n'abantu"], ["nabantu"])))
+    assert s["utt_CER_cdli"] == 0 and s["utt_CER"] > 0
+
+
+def test_by_severity_can_average_utterance_cer_per_speaker_first():
+    # Speaker s1 has two perfect clips, s2 one clip with 1 of 4 letters wrong: speaker average (0 + 0.25) / 2, not the clip average.
+    df = scoring.prepare(_frame(["abcd", "abcd", "abcd"], ["abcd", "abcd", "abxd"], speakers=["s1", "s1", "s2"]))
+    assert scoring.by_severity(df, "utt_cer")["Mild"] == 12.5
+
+
+def test_summary_row_has_cer_per_prompt_type():
+    frame = _frame(["a b", "c d"], ["a b", "c x"])
+    frame["prompt_type"] = ["text prompt", "picture prompt"]
+    df = scoring.prepare(frame)
+    row = zero_shot.make_summary("m", df, scoring.by_prompt_type(df), "cpu", None)
+    assert row["text_prompt_CER"] == 0 and row["picture_prompt_CER"] > 0 and "utt_CER" in row

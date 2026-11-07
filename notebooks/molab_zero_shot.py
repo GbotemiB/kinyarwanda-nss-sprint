@@ -172,8 +172,9 @@ def _(HUB, LANGUAGE, MODELS, failed, mo, os, repo_dir, score_seconds):
         _api.upload_file(path_or_fileobj=str(_f), path_in_repo=f"results/{_f.relative_to(_results)}", repo_id=HUB)
         print("uploaded", _f.relative_to(_results), "to", HUB)
     # English: CDLI scores with the plain normaliser (WER, raw_WER, raw_utt_WER). Kinyarwanda: the CDLI-style columns.
-    _keys = (["model", "clips", "raw_WER", "raw_utt_WER", "WER", "utt_WER", "CER", "loops", "median_s_per_clip", "peak_memory_gb"] if LANGUAGE == "en"
-             else ["model", "clips", "raw_WER_cdli", "raw_utt_WER_cdli", "WER_cdli", "utt_WER_cdli", "CER_cdli", "loops", "median_s_per_clip", "peak_memory_gb"])
+    _keys = (["model", "clips", "raw_WER", "raw_utt_WER", "WER", "utt_WER", "CER", "utt_CER", "loops", "median_s_per_clip", "peak_memory_gb"] if LANGUAGE == "en"
+             else ["model", "clips", "raw_WER_cdli", "raw_utt_WER_cdli", "WER_cdli", "utt_WER_cdli", "CER_cdli", "utt_CER_cdli", "loops", "median_s_per_clip",
+                   "peak_memory_gb"])
     _table = pd.read_csv(_summary)
     _table = _table[_table["model"].isin(MODELS)][_keys]
     mo.md(f"### Done in {score_seconds / 60:.0f} min\n```\n{_table.to_string(index=False)}\n```\n\nFailed: {', '.join(failed) or 'none'}. "

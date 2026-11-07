@@ -66,6 +66,8 @@ def make_summary(name, df, kinds, device, peak, split="test"):
     return {"model": name, "split": split, "clips": len(df), "speakers": df["speaker_id"].nunique(), **scoring.score(df),
             "text_prompt_WER": kinds["WER"]["text prompt"] if "text prompt" in kinds.index else None,
             "picture_prompt_WER": kinds["WER"]["picture prompt"] if "picture prompt" in kinds.index else None,
+            "text_prompt_CER": kinds["CER"]["text prompt"] if "text prompt" in kinds.index else None,
+            "picture_prompt_CER": kinds["CER"]["picture prompt"] if "picture prompt" in kinds.index else None,
             "device": device, "peak_memory_gb": peak}
 
 
@@ -122,8 +124,8 @@ def run(name, n, threads, device, split="test", fp32=False, label=None, repo=Non
     print("\n" + "\n".join(f"  {k}: {v}" for k, v in summary.items()))
     print("\nWER and CER by prompt type (text = read sentences, picture = free descriptions):")
     print(kinds.to_string())
-    print("\nUtterance WER by severity, speaker-averaged (few speakers per group, do not over-read):")
-    print(scoring.by_severity(df).to_string())
+    print("\nUtterance WER and CER by severity, speaker-averaged (few speakers per group, do not over-read):")
+    print(pd.DataFrame({"utt_WER": scoring.by_severity(df), "utt_CER": scoring.by_severity(df, "utt_cer")}).to_string())
     update_summary(summary_csv, summary)
     print(f"\nClips: {out}\nSummary: {summary_csv}")
 
