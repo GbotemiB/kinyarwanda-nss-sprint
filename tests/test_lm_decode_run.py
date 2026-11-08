@@ -54,3 +54,36 @@ def test_pooled_wer_can_use_the_plain_normaliser():
 def test_tune_passes_the_normaliser_through():
     rows = lm_decode.tune([(0.5, 1.0)], lambda a, b: ["it isnt"], ["it isn't"], scoring.normalise)
     assert rows[0]["WER"] > 0
+
+
+def test_kind_defaults_to_nemo_and_accepts_w2vbert():
+    base = ["--language", "ky", "--weights", "w", "--base", "b", "--lm", "big=x.bin", "--corpus", "big=c.txt"]
+    assert r.parse_args(base).kind == "nemo"
+    assert r.parse_args(base + ["--kind", "w2vbert"]).kind == "w2vbert"
+    with pytest.raises(SystemExit):
+        r.parse_args(base + ["--kind", "whisper"])
+
+
+def test_model_logprobs_uses_the_w2vbert_labels_and_checks_their_size(monkeypatch):
+    import numpy as np
+
+    import models
+
+    class FakeTok:
+        pad_token = "<pad>"
+
+        def get_vocab(self):
+            return {"<pad>": 0, "|": 1, "a": 2, "b": 3}
+
+    class FakeW2v:
+        def __init__(self, paths, threads, device):
+            assert paths == {"repo": "folder"} and device == "cuda"
+            self.model, self.processor = "m", type("P", (), {"tokenizer": FakeTok()})()
+
+    monkeypatch.setattr(models, "HfW2vBert", FakeW2v)
+    monkeypatch.setattr(lm_decode, "hf_logprobs", lambda model, processor, arrays: [np.zeros((5, 4), np.float32) for _ in arrays])
+    logprobs, labels = r.model_logprobs("w2vbert", "folder", {"validation": [1, 2], "test": [3]})
+    assert labels == ["", " ", "a", "b"] and len(logprobs["validation"]) == 2 and len(logprobs["test"]) == 1
+    monkeypatch.setattr(lm_decode, "hf_logprobs", lambda model, processor, arrays: [np.zeros((5, 7), np.float32) for _ in arrays])
+    with pytest.raises(AssertionError, match="do not match"):
+        r.model_logprobs("w2vbert", "folder", {"validation": [1]})

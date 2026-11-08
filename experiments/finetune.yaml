@@ -6,7 +6,9 @@
 #
 # Fields: name (also the run, wandb and Hub repo name), language (ky or en), kind (whisper, nemo_ctc, nemo_rnnt, w2vbert),
 # base (start model), score_as (registry model whose loader scores the weights), args (extra script arguments),
-# lm (KenLM decoding after scoring, CTC only), onnx (ONNX export after scoring, CTC only), seed (default 42).
+# lm (KenLM decoding after scoring, CTC only), onnx (ONNX export after scoring, CTC only), seed (default 42),
+# noise_aug (NeMo only: train on src/make_noisy_manifest.py's copy, half of the train clips mixed with noise at 0 to 20 dB),
+# noise_eval (run src/noise_eval.py on the fine-tuned weights after scoring).
 
 defaults:
   epochs: 10
@@ -42,3 +44,9 @@ experiments:
   - {name: nemo-ctc-ky-ft-10ep-s3, language: ky, kind: nemo_ctc, score_as: nemo-ctc-ft, seed: 3, base: nvidia/stt_rw_conformer_ctc_large}
   - {name: w2vbert-ky-ft-10ep-s2, language: ky, kind: w2vbert, score_as: w2vbert-ky-ft-3ep, seed: 2, base: badrex/w2v-bert-2.0-kinyarwanda-asr}
   - {name: w2vbert-ky-ft-10ep-s3, language: ky, kind: w2vbert, score_as: w2vbert-ky-ft-3ep, seed: 3, base: badrex/w2v-bert-2.0-kinyarwanda-asr}
+  # --- Noise-augmented training (mentor feedback step 8): same protocol as the seed-1 runs above, with noisy train clips.
+  #     Compare with the noise evaluation of nemo-ctc-ky-ft-10ep and fastconformer-ctc-en-ft-10ep (same 200 test clips and noise).
+  - {name: nemo-ctc-ky-ft-10ep-noise, language: ky, kind: nemo_ctc, score_as: nemo-ctc-ft, base: nvidia/stt_rw_conformer_ctc_large,
+     noise_aug: true, noise_eval: true}
+  - {name: fastconformer-ctc-en-ft-10ep-noise, language: en, kind: nemo_ctc, score_as: fastconformer-ctc-en-ft,
+     base: nvidia/stt_en_fastconformer_ctc_large, noise_aug: true, noise_eval: true}

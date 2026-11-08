@@ -24,11 +24,15 @@ TRAIN_WEIGHT = 20  # the mix corpus repeats the train transcripts this many time
 DONE_FILE = "experiment.json"
 # Licence of each start model (from its Hugging Face card, checked 7 Nov 2026). A model fine-tuned from a start model with a known licence
 # goes to a PUBLIC repo with a model card (the CDLI terms allow publishing trained models with the attribution below; the dataset and
-# its transcripts are never uploaded). The CDLI Ugandan and Kenyan Whisper small cards state no licence, so their fine-tunes stay
-# private until CDLI confirms one. Per-clip results (they hold transcripts) and the mix language models always stay private.
+# its transcripts are never uploaded). The CDLI Ugandan English Whisper small card states no licence; Emmanuel decided on 7 Nov 2026 to
+# publish its fine-tunes anyway, as "other" with a note on the card that the licence is not confirmed (UNCONFIRMED_LICENCE). The Kenyan
+# one is not listed, so its fine-tunes stay private. Per-clip results (they hold transcripts) and the mix language models always stay private.
 BASE_LICENCES = {"openai/whisper-small": "apache-2.0", "nvidia/stt_en_fastconformer_ctc_large": "cc-by-4.0",
                  "nvidia/parakeet-ctc-0.6b": "cc-by-4.0", "nvidia/parakeet-tdt-0.6b-v2": "cc-by-4.0",
-                 "nvidia/stt_rw_conformer_ctc_large": "cc-by-4.0", "badrex/w2v-bert-2.0-kinyarwanda-asr": "cc-by-4.0"}
+                 "nvidia/stt_rw_conformer_ctc_large": "cc-by-4.0", "badrex/w2v-bert-2.0-kinyarwanda-asr": "cc-by-4.0",
+                 "cdli/whisper-small_finetuned_ugandan_english_nonstandard_speech_v1.0": "other"}
+UNCONFIRMED_LICENCE = ("The start model's card states no licence, and CDLI has not confirmed one yet. This model inherits whatever terms "
+                       "apply to the start model; check them with CDLI before reuse.")
 ATTRIBUTION = ("Data sourced from the CDLI Non-Standard Speech Dataset, Centre for Digital Language Inclusion, UCL, 2025. "
                "This project was funded by UK International Development through the AT2030 Programme with support from Google.org.")
 DATASETS = {"ky": "cdli/rwandan_kinyarwanda_nonstandard_speech_v1.0", "en": "cdli/rwandan_english_nonstandard_speech_v1.0"}
@@ -39,11 +43,12 @@ def load_experiments(path):
     cfg = yaml.safe_load(Path(path).read_text())
     defaults, out, seen = cfg["defaults"], [], set()
     for e in cfg["experiments"]:
-        exp = {"seed": 42, "lm": False, "onnx": False, "args": [], **e}
+        exp = {"seed": 42, "lm": False, "onnx": False, "noise_aug": False, "noise_eval": False, "args": [], **e}
         assert exp["kind"] in KINDS, f"{exp['name']}: unknown kind {exp['kind']}"
         assert exp["language"] in ("ky", "en"), f"{exp['name']}: language must be ky or en"
         assert exp["name"] not in seen, f"{exp['name']} is listed twice"
         assert not ((exp["lm"] or exp["onnx"]) and exp["kind"] != "nemo_ctc"), f"{exp['name']}: lm and onnx are for CTC NeMo models only"
+        assert not (exp["noise_aug"] and not exp["kind"].startswith("nemo")), f"{exp['name']}: noise_aug is for NeMo models only"
         assert exp["kind"] != "w2vbert" or exp["base"] == W2VBERT_BASE, f"{exp['name']}: finetune_w2vbert.py always starts from {W2VBERT_BASE}"
         assert exp["kind"] != "w2vbert" or exp["language"] == "ky", f"{exp['name']}: finetune_w2vbert.py is Kinyarwanda only"
         seen.add(exp["name"])
@@ -53,8 +58,9 @@ def load_experiments(path):
     return out
 
 
-def manifest_dir(work, language):
-    return Path(work) / f"nemo_{language}"
+def manifest_dir(work, language, noisy=False):
+    """NeMo manifests of a language; noisy=True: the noise-augmented copy of the train manifest (src/make_noisy_manifest.py)."""
+    return Path(work) / f"nemo_{language}" if not noisy else Path(work) / f"nemo_{language}_noisy"
 
 
 def weights_path(exp, runs_dir):
@@ -68,7 +74,7 @@ def train_command(exp, work, hub_user, quick=False):
     name = exp["name"] + ("-check" if quick else "")
     common = ["--run_name", name, "--seed", str(exp["seed"]), "--patience", str(exp["patience"])]
     if exp["kind"].startswith("nemo"):
-        cmd = ["src/finetune_nemo.py", *common, "--pretrained", exp["base"], "--manifests", str(manifest_dir(work, exp["language"])),
+        cmd = ["src/finetune_nemo.py", *common, "--pretrained", exp["base"], "--manifests", str(manifest_dir(work, exp["language"], exp["noise_aug"])),
                "--model_type", "rnnt" if exp["kind"] == "nemo_rnnt" else "ctc", "--epochs", str(exp["epochs"]), "--no-progress_bar"]
         extra = ["--max_steps", "10", "--epochs", "1", "--skip_baseline", "--val_check_steps", "10"] if quick else ["--wandb"]
     elif exp["kind"] == "whisper":
@@ -98,6 +104,12 @@ def score_commands(exp, runs_dir):
              "--language", exp["language"], "--split", split, "--all", "--device", "cuda"] for split in ("validation", "test")]
 
 
+def noise_eval_command(exp, runs_dir):
+    """The noise evaluation of the fine-tuned weights (src/noise_eval.py: 200 stratified test clips, clean and four noise types at four SNRs)."""
+    return [sys.executable, "src/noise_eval.py", exp["score_as"], "--language", exp["language"], "--weights", str(weights_path(exp, runs_dir)),
+            "--label", exp["name"], "--device", "cuda"]
+
+
 def lm_command(exp, runs_dir, lm_files, corpora):
     return [sys.executable, "src/lm_decode_run.py", "--language", exp["language"], "--weights", str(weights_path(exp, runs_dir)),
             "--base", exp["name"], "--lm", f"cv={lm_files['cv']}", "--lm", f"mix={lm_files['mix']}",
@@ -114,7 +126,7 @@ def result_patterns(exp):
     list: upload_summary merges the experiment's rows into the copy on the Hub instead of replacing it."""
     folder = "zero_shot" if exp["language"] == "ky" else f"zero_shot_{exp['language']}"
     return [f"{folder}/{exp['name']}.csv", f"{folder}/{exp['name']}-lm-*.csv", f"{folder}/validation/{exp['name']}.csv",
-            f"lm_decode_{exp['language']}/*{exp['name']}*"]
+            f"lm_decode_{exp['language']}/*{exp['name']}*", f"noise_{exp['language']}/{exp['name']}.csv"]
 
 
 def own_rows(summary, name):
@@ -186,7 +198,7 @@ metrics:
 
 [{exp['base']}](https://huggingface.co/{exp['base']}) fine-tuned on the train split of the CDLI {lang_name} non-standard speech dataset,
 whose speakers are mostly young adults who stutter. Made for a research project on low-cost speech recognition for people who stutter
-(Rwanda Innovation Sprint, run by CDLI). The weights are in {weights}.
+(Rwanda Innovation Sprint, run by CDLI). The weights are in {weights}.{(chr(10) * 2 + '**Licence:** ' + UNCONFIRMED_LICENCE) if BASE_LICENCES[exp['base']] == 'other' else ''}
 
 ## Results
 
@@ -317,6 +329,10 @@ def run_experiment(exp, runner, api, runs_dir, results_dir):
         if not runner.sh(f"manifests {lang}", [sys.executable, "src/make_nemo_manifests.py", "--language", lang,
                                                "--out", str(manifest_dir(runner.work, lang)), "--splits", "train", "validation"]):
             return ["manifests"]
+    if exp["noise_aug"] and not (manifest_dir(runner.work, lang, noisy=True) / "train.json").exists():
+        if not runner.sh(f"noisy manifests {lang}", [sys.executable, "src/make_noisy_manifest.py", "--manifests", str(manifest_dir(runner.work, lang)),
+                                                     "--out", str(manifest_dir(runner.work, lang, noisy=True))]):
+            return ["noisy manifests"]
     private = not is_public(exp)
     if not runner.dry_run:
         prepare_repo(api, f"{user}/{name}", private)  # before training, so checkpoint pushes land in a repo with the right visibility
@@ -330,6 +346,8 @@ def run_experiment(exp, runner, api, runs_dir, results_dir):
     for cmd, split in zip(score_commands(exp, runs_dir), ("validation", "test")):
         if not runner.sh(f"{name}: score {split}", cmd):
             failed.append(f"score {split}")
+    if exp["noise_eval"] and not runner.sh(f"{name}: noise evaluation", noise_eval_command(exp, runs_dir)):
+        failed.append("noise evaluation")
     if exp["lm"]:
         lm_files, corpora = lm_inputs(runner, api, lang, token)
         if not (lm_files and runner.sh(f"{name}: language model", lm_command(exp, runs_dir, lm_files, corpora))):

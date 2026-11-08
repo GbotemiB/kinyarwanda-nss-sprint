@@ -6,7 +6,9 @@
 # Per-clip results hold transcripts: results/noise_<language>/ is git-ignored. The summary table results/noise_<language>_summary.csv is not.
 # Resumable: conditions and clips already in the per-clip CSV are skipped.
 # Usage: pixi run python src/noise_eval.py <registry model> --language en [--n 200] [--snrs 20 10 5 0] [--noises white babble cafeteria traffic]
-#        [--weights PATH --label NAME] [--threads 8]
+#        [--weights PATH --label NAME] [--threads 8] [--device cpu|cuda]
+# The device changes speed only, not what is measured: run every condition of one model on one device (the GPU can give slightly
+# different text than the CPU).
 import argparse
 import subprocess
 import time
@@ -139,7 +141,7 @@ def summarise(df, language, label):
     return pd.DataFrame(rows)
 
 
-def run(name, language, n, snrs, noises, threads, weights=None, label=None):
+def run(name, language, n, snrs, noises, threads, weights=None, label=None, device="cpu"):
     label = label or name
     out = config.RESULTS_DIR / f"noise_{language}" / f"{label}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -147,7 +149,7 @@ def run(name, language, n, snrs, noises, threads, weights=None, label=None):
     done_keys = {(r["noise"], str(r["snr"]), r["audio_id"]) for _, r in done.iterrows()}
     pool = load_sample(language, n)
     recordings = {k: load_demand(k) for k in noises if k in DEMAND}
-    model = models.load_model(name, num_threads=threads, device="cpu", repo=weights)
+    model = models.load_model(name, num_threads=threads, device=device, repo=weights)
     model.transcribe([np.zeros(SR, dtype=np.float32)])  # warm-up
     for kind, snr in conditions(noises, snrs):
         todo = [(m, a) for m, a in pool if (kind, str(snr if snr is not None else ""), m["audio_id"]) not in done_keys]
@@ -186,8 +188,9 @@ if __name__ == "__main__":
     ap.add_argument("--noises", nargs="+", default=["white", "babble", *DEMAND], choices=["white", "babble", *DEMAND])
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--weights", default=None)
+    ap.add_argument("--device", default="cpu", help="cpu (default) or cuda; ONNX models always run on the CPU")
     ap.add_argument("--label", default=None)
     a = ap.parse_args()
     if a.weights and not a.label:
         ap.error("--weights needs --label, so the results do not mix with the registry model's")
-    run(a.model, a.language, a.n, [int(s) if float(s).is_integer() else s for s in a.snrs], a.noises, a.threads, a.weights, a.label)
+    run(a.model, a.language, a.n, [int(s) if float(s).is_integer() else s for s in a.snrs], a.noises, a.threads, a.weights, a.label, a.device)

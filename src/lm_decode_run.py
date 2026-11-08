@@ -1,4 +1,4 @@
-# Language model decoding of a fine-tuned NeMo CTC model as one command (the steps of notebooks/molab_lm_decode.py, for any language), so it
+# Language model decoding of a fine-tuned CTC model (NeMo, or w2v-BERT with --kind w2vbert) as one command (the steps of notebooks/molab_lm_decode.py, for any language), so it
 # can run as a background job. For each KenLM model, alpha (language model weight) and beta (bonus per word) are chosen on DEV clips of one
 # prompt type only (picture prompts by default: the text-prompt sentences are in the train transcripts, so the mix model would look better
 # there for the wrong reason). The choice is saved, then the TEST clips are decoded once with it.
@@ -7,6 +7,7 @@
 # Needs NeMo, pyctcdecode and the kenlm Python module (Linux; molab). Never reads `extra`.
 # Usage: python src/lm_decode_run.py --language en --weights best.nemo --base fastconformer-ctc-en-ft \
 #            --lm cv=cv_5gram.bin --lm mix=mix_5gram.bin --corpus cv=corpus_cv.txt --corpus mix=corpus_mix_w20.txt
+#        w2v-BERT: --kind w2vbert --weights <folder with the best checkpoint (config.json, model.safetensors, processor files)>
 #        Quick check: add --n 20 --alphas 0.5 --betas 1.0 (results are labelled -smoke and do not enter the summary table)
 import argparse
 import json
@@ -47,10 +48,28 @@ def result_label(base, lm_name, smoke):
     return f"{base}-lm-{lm_name}" + ("-smoke" if smoke else "")
 
 
+def model_logprobs(kind, weights, arrays_by_split):
+    """Log probabilities per split and the label list for pyctcdecode, for a NeMo or a w2v-BERT CTC model (on the GPU)."""
+    import models
+
+    if kind == "nemo":
+        model = models.NemoCtc({"repo": weights}, 4, "cuda")
+        logprobs = {split: lm_decode.get_logprobs(model.model, arrays) for split, arrays in arrays_by_split.items()}
+        labels = lm_decode.model_labels(model.model, next(iter(logprobs.values()))[0].shape[1])
+    else:
+        model = models.HfW2vBert({"repo": weights}, 4, "cuda")
+        logprobs = {split: lm_decode.hf_logprobs(model.model, model.processor, arrays) for split, arrays in arrays_by_split.items()}
+        tokenizer = model.processor.tokenizer
+        labels = lm_decode.w2v_labels(tokenizer.get_vocab(), tokenizer.pad_token)
+    assert len(labels) == next(iter(logprobs.values()))[0].shape[1], "labels and model output do not match"
+    return logprobs, labels
+
+
 def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--language", choices=["ky", "en"], required=True)
-    ap.add_argument("--weights", required=True, help="the fine-tuned .nemo file")
+    ap.add_argument("--kind", choices=["nemo", "w2vbert"], default="nemo")
+    ap.add_argument("--weights", required=True, help="the fine-tuned .nemo file (nemo) or checkpoint folder (w2vbert)")
     ap.add_argument("--base", required=True, help="registry name of the model; its greedy test CSV is results/zero_shot*/<base>.csv")
     ap.add_argument("--lm", action="append", required=True, help="name=path of a KenLM binary (repeat for several)")
     ap.add_argument("--corpus", action="append", required=True, help="name=path of the corpus of each language model (its word list)")
@@ -68,7 +87,6 @@ def parse_args(argv=None):
 
 def main(a):
     import data
-    import models
 
     config.hf_login()
     norm, smoke = normaliser(a.language), a.n is not None
@@ -81,9 +99,7 @@ def main(a):
         pairs = list(data.iter_audio(a.language, data.select_clips(a.language, a.n, split), split))
         clips[split] = ([m for m, _ in pairs], [x for _, x in pairs])
         print(f"{split}: {len(pairs)} clips", flush=True)
-    model = models.NemoCtc({"repo": a.weights}, 4, "cuda")
-    logprobs = {split: lm_decode.get_logprobs(model.model, arrays) for split, (_, arrays) in clips.items()}
-    labels = lm_decode.model_labels(model.model, logprobs["validation"][0].shape[1])
+    logprobs, labels = model_logprobs(a.kind, a.weights, {split: arrays for split, (_, arrays) in clips.items()})
     greedy = {split: [lm_decode.greedy_text(lp, labels) for lp in logprobs[split]] for split in logprobs}
 
     # Check 1: the label order is right if our greedy text matches the saved greedy run of the same weights.

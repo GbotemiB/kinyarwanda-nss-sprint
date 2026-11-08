@@ -1,0 +1,10 @@
+model,language,words,word_share_percent,clips,clip_share_percent,word_error_percent
+w2vbert-ky-ft-3ep-lm-mix,kinyarwanda,13145,99.64,1169,100.0,30.6
+w2vbert-ky-ft-3ep-lm-mix,english,40,0.3,36,3.1,67.5
+w2vbert-ky-ft-3ep-lm-mix,french,7,0.05,7,0.6,85.7
+nemo-ctc-lr1e-4-lm-mix-fine,kinyarwanda,13145,99.64,1169,100.0,31.8
+nemo-ctc-lr1e-4-lm-mix-fine,english,40,0.3,36,3.1,57.5
+nemo-ctc-lr1e-4-lm-mix-fine,french,7,0.05,7,0.6,71.4
+whisper-ky-cdli,kinyarwanda,13145,99.64,1169,100.0,34.7
+whisper-ky-cdli,english,40,0.3,36,3.1,60.0
+whisper-ky-cdli,french,7,0.05,7,0.6,71.4

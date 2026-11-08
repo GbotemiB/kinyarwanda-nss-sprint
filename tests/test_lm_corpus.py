@@ -79,3 +79,27 @@ def test_english_paths_use_the_english_common_voice_folder_and_a_separate_output
 
 def test_english_text_keeps_apostrophes_and_drops_punctuation():
     assert lc.clean_lines(["The girl's dog, isn't it?", "It costs 20 dollars."]) == ["the girl's dog isn't it", "it costs dollars"]
+
+
+def test_split_sentences_splits_articles_at_line_breaks_and_sentence_ends():
+    assert lc.split_sentences("Ni byiza. Muraho!\nIgihugu cyacu?  Yego") == ["Ni byiza.", "Muraho!", "Igihugu cyacu?", "Yego"]
+    assert lc.split_sentences("  \n") == []
+
+
+def test_read_source_reads_parquet_columns_tsv_first_field_and_lines(tmp_path):
+    pd.DataFrame({"text": ["Ni byiza.", "Muraho"], "label": [1, 2]}).to_parquet(tmp_path / "a.parquet")
+    (tmp_path / "b.tsv").write_bytes("Uruvunge rw’abatuye\tThe crowd\nAmuhamagara\tHe called\n".encode("cp1252"))
+    (tmp_path / "c.txt").write_text("Umurongo wa mbere\nUwa kabiri\n", encoding="utf-8")
+    assert lc.read_source([tmp_path / "a.parquet"], "parquet:text") == ["Ni byiza.", "Muraho"]
+    assert lc.read_source([tmp_path / "b.tsv"], "tsv:0") == ["Uruvunge rw’abatuye", "Amuhamagara"]  # cp1252 fallback
+    assert lc.read_source([tmp_path / "c.txt"], "lines") == ["Umurongo wa mbere", "Uwa kabiri"]
+
+
+def test_dedupe_keeps_order_and_skips_lines_already_seen():
+    seen = {"a"}
+    assert lc.dedupe(["b", "a", "c", "b"], seen) == ["b", "c"] and seen == {"a", "b", "c"}
+
+
+def test_extra_sources_have_a_reader_for_every_entry():
+    for repo, files, how in lc.EXTRA_SOURCES.values():
+        assert files and how.split(":")[0] in ("parquet", "tsv", "lines")

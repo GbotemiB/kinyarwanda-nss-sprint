@@ -117,7 +117,7 @@ def test_scoring_runs_dev_then_test_with_the_saved_weights_under_the_experiment_
 def test_result_patterns_follow_the_language_folders():
     assert rx.result_patterns(_by_name()["nemo-ctc-ky-ft-10ep"]) == [
         "zero_shot/nemo-ctc-ky-ft-10ep.csv", "zero_shot/nemo-ctc-ky-ft-10ep-lm-*.csv", "zero_shot/validation/nemo-ctc-ky-ft-10ep.csv",
-        "lm_decode_ky/*nemo-ctc-ky-ft-10ep*"]
+        "lm_decode_ky/*nemo-ctc-ky-ft-10ep*", "noise_ky/nemo-ctc-ky-ft-10ep.csv"]
     assert rx.result_patterns(_by_name()["parakeet-ctc-en-ft-10ep"])[0] == "zero_shot_en/parakeet-ctc-en-ft-10ep.csv"
     assert not any("summary" in p for p in rx.result_patterns(_by_name()["parakeet-ctc-en-ft-10ep"]))  # merged, never replaced
 
@@ -165,7 +165,7 @@ def test_only_models_from_start_models_with_a_known_licence_are_public():
     exps = _by_name()
     assert rx.is_public(exps["parakeet-ctc-en-ft-10ep"]) and rx.is_public(exps["w2vbert-ky-ft-10ep"])
     assert rx.is_public(exps["whisper-small-en-ft-10ep"])  # openai/whisper-small, Apache-2.0
-    assert not rx.is_public(exps["whisper-small-ug-en-ft-10ep"])  # CDLI Ugandan model card states no licence
+    assert rx.is_public(exps["whisper-small-ug-en-ft-10ep"])  # CDLI Ugandan card states no licence: public as "other", by decision
     assert not rx.is_public(exps["whisper-small-ke-en-ft-10ep"])
     assert all(e["base"] in rx.BASE_LICENCES or e["base"].startswith("cdli/") for e in exps.values()), "every start model needs a licence decision"
 
@@ -184,6 +184,37 @@ def test_model_card_carries_the_attribution_results_and_the_no_diagnosis_rule():
 def test_model_card_works_without_results_and_for_english():
     card = rx.model_card(_by_name()["parakeet-ctc-en-ft-10ep"], None, None)
     assert "- en\nlicense: cc-by-4.0" in card and "| test (9 speakers) | n/a |" in card and "CDLI-style" not in card.split("## Results")[1].split("## Training")[0].split("|")[0]
+
+
+def test_noise_augmented_runs_train_on_the_noisy_manifest_and_get_a_noise_evaluation(tmp_path):
+    exps = _by_name()
+    noisy, clean = exps["nemo-ctc-ky-ft-10ep-noise"], exps["nemo-ctc-ky-ft-10ep"]
+    assert noisy["noise_aug"] and noisy["noise_eval"] and not clean["noise_aug"] and not clean["noise_eval"]
+    for quick in (False, True):
+        cmd = rx.train_command(noisy, tmp_path, "u", quick=quick)
+        assert cmd[cmd.index("--manifests") + 1] == str(tmp_path / "nemo_ky_noisy")
+    cmd = rx.train_command(clean, tmp_path, "u")
+    assert cmd[cmd.index("--manifests") + 1] == str(tmp_path / "nemo_ky")
+    ne = rx.noise_eval_command(noisy, tmp_path / "runs")
+    assert ne[1:5] == ["src/noise_eval.py", "nemo-ctc-ft", "--language", "ky"]
+    assert ne[ne.index("--weights") + 1] == str(tmp_path / "runs" / "nemo-ctc-ky-ft-10ep-noise" / "best.nemo")
+    assert ne[ne.index("--label") + 1] == "nemo-ctc-ky-ft-10ep-noise" and ne[-2:] == ["--device", "cuda"]
+    # the noise augmentation is NeMo only (the manifests are NeMo manifests)
+    import yaml
+    cfg = yaml.safe_load(CONFIG.read_text())
+    cfg["experiments"] = [{**exps["w2vbert-ky-ft-10ep-s2"], "noise_aug": True}]
+    for k in ("epochs", "patience", "kind_args"):
+        cfg["experiments"][0].pop(k)
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(AssertionError, match="noise_aug"):
+        rx.load_experiments(bad)
+
+
+def test_model_card_of_a_start_model_without_a_licence_says_so():
+    card = rx.model_card(_by_name()["whisper-small-ug-en-ft-10ep-s3"], None, None)
+    assert "license: other" in card and rx.UNCONFIRMED_LICENCE in card and rx.ATTRIBUTION in card
+    assert rx.UNCONFIRMED_LICENCE not in rx.model_card(_by_name()["whisper-small-en-ft-10ep"], None, None)
 
 
 class FakeApi:
