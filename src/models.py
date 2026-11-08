@@ -131,6 +131,15 @@ MODELS = {
     # The two English NeMo fine-tunes as ONNX (raw audio in, log probabilities out), made by src/export_nemo_onnx.py --language en; private
     "fastconformer-ctc-en-onnx": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/fastconformer-ctc-en-ft-onnx",
                                   "files": ["model.onnx", "model.onnx.data", "labels.json"]},
+    # The app's candidates (10-epoch protocol; -noise: trained with noise augmentation), fp32 ONNX and int8 (src/quantize_onnx.py).
+    "nemo-ky-10ep-onnx": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/nemo-ctc-ky-ft-10ep-onnx", "files": ["model.onnx", "model.onnx.data", "labels.json"]},
+    "nemo-ky-10ep-int8": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/nemo-ctc-ky-ft-10ep-onnx", "files": ["model.int8.onnx", "labels.json"]},
+    "nemo-ky-10ep-noise-onnx": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/nemo-ctc-ky-ft-10ep-noise-onnx", "files": ["model.onnx", "model.onnx.data", "labels.json"]},
+    "nemo-ky-10ep-noise-int8": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/nemo-ctc-ky-ft-10ep-noise-onnx", "files": ["model.int8.onnx", "labels.json"]},
+    "fastconformer-en-10ep-onnx": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/fastconformer-ctc-en-ft-10ep-onnx", "files": ["model.onnx", "model.onnx.data", "labels.json"]},
+    "fastconformer-en-10ep-int8": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/fastconformer-ctc-en-ft-10ep-onnx", "files": ["model.int8.onnx", "labels.json"]},
+    "fastconformer-en-10ep-noise-onnx": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/fastconformer-ctc-en-ft-10ep-noise-onnx", "files": ["model.onnx", "model.onnx.data", "labels.json"]},
+    "fastconformer-en-10ep-noise-int8": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/fastconformer-ctc-en-ft-10ep-noise-onnx", "files": ["model.int8.onnx", "labels.json"]},
     "parakeet-ctc-en-onnx": {"family": "onnx_nemo_ctc", "repo": "oluwagbotty/parakeet-ctc-en-ft-onnx",
                              "files": ["model.onnx", "model.onnx.data", "labels.json"]},
     "whisper-small-cdli": {
@@ -245,7 +254,8 @@ class OnnxNemoCtc:
 
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = num_threads
-        self.session = ort.InferenceSession(paths["model.onnx"], opts, providers=["CPUExecutionProvider"])
+        model_file = paths["model.int8.onnx"] if "model.int8.onnx" in paths else paths["model.onnx"]  # int8: src/quantize_onnx.py
+        self.session = ort.InferenceSession(model_file, opts, providers=["CPUExecutionProvider"])
         self.labels = json.loads(Path(paths["labels.json"]).read_text(encoding="utf-8"))
         self.size = round(sum(Path(paths[f]).stat().st_size for f in paths if f.startswith("model.onnx")) / 1e6)  # graph + weights file
 

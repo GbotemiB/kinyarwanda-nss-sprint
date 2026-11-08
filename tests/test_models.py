@@ -442,3 +442,23 @@ def test_moonshine_uses_the_loop_fix_like_whisper(monkeypatch):
     m.processor.batch_decode = lambda ids, skip_special_tokens: ["so so so " * 40]
     m.transcribe([np.zeros(16000 * 4, dtype=np.float32)])
     assert m.last_fixed == [True] and model.calls[1][2] == {"no_repeat_ngram_size": 4}
+
+
+def test_app_onnx_entries_come_in_fp32_and_int8_pairs_from_the_same_repo():
+    for base in ("nemo-ky-10ep", "nemo-ky-10ep-noise", "fastconformer-en-10ep", "fastconformer-en-10ep-noise"):
+        fp32, int8 = models.MODELS[f"{base}-onnx"], models.MODELS[f"{base}-int8"]
+        assert fp32["family"] == int8["family"] == "onnx_nemo_ctc" and fp32["repo"] == int8["repo"]
+        assert fp32["files"] == ["model.onnx", "model.onnx.data", "labels.json"] and int8["files"] == ["model.int8.onnx", "labels.json"]
+
+
+def test_onnx_nemo_ctc_opens_the_int8_file_when_it_is_listed(tmp_path, monkeypatch):
+    import onnxruntime as ort
+
+    opened = []
+    monkeypatch.setattr(ort, "InferenceSession", lambda path, opts, providers: opened.append(path))
+    (tmp_path / "labels.json").write_text('["a", ""]', encoding="utf-8")
+    for name in ("model.onnx", "model.int8.onnx"):
+        (tmp_path / name).write_bytes(b"x")
+    models.OnnxNemoCtc({"model.int8.onnx": str(tmp_path / "model.int8.onnx"), "labels.json": str(tmp_path / "labels.json")}, 1, "cpu")
+    models.OnnxNemoCtc({"model.onnx": str(tmp_path / "model.onnx"), "labels.json": str(tmp_path / "labels.json")}, 1, "cpu")
+    assert opened == [str(tmp_path / "model.int8.onnx"), str(tmp_path / "model.onnx")]

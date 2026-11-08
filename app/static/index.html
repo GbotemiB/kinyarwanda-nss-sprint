@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speak Easy</title>
+<style>
+  /* Calm colours, large targets, no red: the design rules of CLAUDE.md section 8 (discreet by default, no "error" wording). */
+  :root {
+    --bg: #f7f5f0; --card: #ffffff; --ink: #1f2a2e; --muted: #5d6b70; --line: #dcd8cf;
+    --accent: #2f6f62; --accent-ink: #ffffff; --soft: #e6efe9; --unsure: #9aa5a8; --rec: #b5651d;
+    --scale: 1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161b1d; --card: #20272a; --ink: #eef2f1; --muted: #a5b1b4; --line: #34403f;
+      --accent: #5fb3a0; --accent-ink: #0f1a17; --soft: #24342f; --unsure: #6c7a7d; --rec: #e0a060;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: calc(18px * var(--scale))/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; }
+  header button { flex: 1; padding: 12px; font-size: 1em; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); cursor: pointer; }
+  header button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  section[hidden] { display: none; }
+  .big { width: 100%; padding: 28px 16px; font-size: 1.5em; font-weight: 600; border: none; border-radius: 20px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  .big.recording { background: var(--rec); }
+  .big:disabled { opacity: 0.6; cursor: wait; }
+  .hint { color: var(--muted); text-align: center; margin: 10px 0 18px; min-height: 1.4em; }
+  .cards { display: grid; gap: 12px; }
+  .card { text-align: left; padding: 18px; border: 2px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); font-size: 1.25em; cursor: pointer; }
+  .card small { display: block; color: var(--muted); font-size: 0.7em; margin-top: 4px; }
+  .card:hover, .card:focus { border-color: var(--accent); outline: none; }
+  .chosen { padding: 24px; border-radius: 20px; background: var(--soft); text-align: center; }
+  .chosen .phrase { font-size: 2.2em; font-weight: 700; margin: 0; }
+  .chosen .meaning { color: var(--muted); margin: 6px 0 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .btn { padding: 14px 20px; font-size: 1em; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .text { min-height: 4em; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); font-size: 1.5em; }
+  .text .unsure { color: var(--unsure); text-decoration: underline dotted; }
+  textarea.text { width: 100%; font: inherit; font-size: 1.5em; color: var(--ink); resize: vertical; }
+  label.setting { display: block; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  label.setting span { display: block; font-weight: 600; }
+  label.setting small { color: var(--muted); display: block; }
+  select, input[type="range"] { width: 100%; margin-top: 8px; font-size: 1em; padding: 8px; }
+  .check { display: flex; gap: 10px; align-items: center; }
+  .check input { width: 24px; height: 24px; }
+  footer { color: var(--muted); font-size: 0.75em; text-align: center; padding: 24px 16px; }
+</style>
+</head>
+<body>
+<header role="tablist">
+  <button role="tab" data-tab="phrase" aria-selected="true">Phrases</button>
+  <button role="tab" data-tab="free" aria-selected="false">Free speech</button>
+  <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+</header>
+
+<main>
+  <!-- Phrase mode: say a known phrase, pick it from the closest matches. The person chooses; nothing is spoken for them. -->
+  <section id="phrase">
+    <button class="big" id="phrase-rec">Tap to speak</button>
+    <p class="hint" id="phrase-hint">Take your time. Tap again when you are done.</p>
+    <div class="cards" id="phrase-cards"></div>
+    <div class="chosen" id="phrase-chosen" hidden>
+      <p class="phrase" id="chosen-text"></p>
+      <p class="meaning" id="chosen-meaning"></p>
+      <div class="row">
+        <button class="btn primary speak-btn" id="chosen-speak">Speak it</button>
+        <button class="btn" id="chosen-again">Say another</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Free mode: open transcription. Unsure words are lighter; the person can edit before speaking. -->
+  <section id="free" hidden>
+    <button class="big" id="free-rec">Tap to speak</button>
+    <p class="hint" id="free-hint">Take your time. Tap again when you are done.</p>
+    <div id="free-result" hidden>
+      <div class="text" id="free-text"></div>
+      <textarea class="text" id="free-edit" rows="3" hidden></textarea>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary speak-btn" id="free-speak">Speak it</button>
+        <button class="btn" id="free-edit-btn">Edit</button>
+        <button class="btn" id="free-verbatim">Show every word</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="settings" hidden>
+    <label class="setting"><span>Language</span>
+      <select id="set-language"><option value="ky">Ikinyarwanda</option><option value="en">English</option></select></label>
+    <label class="setting"><span>Start screen</span>
+      <select id="set-start"><option value="phrase">Phrases</option><option value="free">Free speech</option></select></label>
+    <label class="setting"><span>Phrase lists</span><small>Everyday phrases, and the sentences read in the CDLI recordings (only on machines that have them).</small>
+      <select id="set-groups"><option value="everyday">Everyday phrases</option><option value="everyday,cdli">Everyday and CDLI sentences</option><option value="cdli">CDLI sentences only</option></select></label>
+    <label class="setting"><span>How close a match must be</span><small>Lower shows suggestions more often; higher shows only close matches.</small>
+      <input type="range" id="set-threshold" min="0.2" max="0.9" step="0.05"><small id="threshold-value"></small></label>
+    <label class="setting"><span>Text size</span>
+      <input type="range" id="set-scale" min="0.9" max="1.6" step="0.1"></label>
+    <label class="setting check"><input type="checkbox" id="set-voice"><span>Read text aloud (Speak it buttons)</span></label>
+    <label class="setting check"><input type="checkbox" id="set-fluent"><span>Free speech: hide repeated words by default</span></label>
+  </section>
+</main>
+<footer>Prototype for testing. Audio is not saved. Everyday phrases: Wikivoyage Kinyarwanda phrasebook (CC BY-SA).</footer>
+
+<script>
+"use strict";
+// ---------- settings (per-viewer conveniences only; the page works without storage) ----------
+const DEFAULTS = { language: "ky", start: "phrase", groups: "everyday", threshold: 0.45, scale: 1, voice: true, fluent: true };
+function loadSettings() {
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("speak-settings") || "{}") }; } catch (e) { return { ...DEFAULTS }; }
+}
+function saveSettings() { try { localStorage.setItem("speak-settings", JSON.stringify(settings)); } catch (e) { /* storage blocked: keep in memory */ } }
+const settings = loadSettings();
+let serverVoice = { ky: true, en: false };
+fetch("/api/config").then(r => r.json()).then(c => { serverVoice = c.server_voice; }).catch(() => {});
+
+const $ = id => document.getElementById(id);
+function applySettings() {
+  document.documentElement.style.setProperty("--scale", settings.scale);
+  document.documentElement.lang = settings.language === "ky" ? "rw" : "en";
+  for (const b of document.querySelectorAll(".speak-btn")) b.hidden = !settings.voice;
+  $("threshold-value").textContent = `${Math.round(settings.threshold * 100)}%`;
+}
+function bindSetting(id, key, parse = v => v, prop = "value") {
+  const el = $(id);
+  el[prop] = settings[key];
+  el.addEventListener("input", () => { settings[key] = parse(el[prop]); saveSettings(); applySettings(); });
+}
+bindSetting("set-language", "language");
+bindSetting("set-start", "start");
+bindSetting("set-groups", "groups");
+bindSetting("set-threshold", "threshold", Number);
+bindSetting("set-scale", "scale", Number);
+bindSetting("set-voice", "voice", Boolean, "checked");
+bindSetting("set-fluent", "fluent", Boolean, "checked");
+applySettings();
+
+// ---------- tabs ----------
+function showTab(name) {
+  for (const t of document.querySelectorAll("[role=tab]")) t.setAttribute("aria-selected", t.dataset.tab === name);
+  for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== name;
+}
+for (const t of document.querySelectorAll("[role=tab]")) t.addEventListener("click", () => showTab(t.dataset.tab));
+showTab(settings.start);
+
+// ---------- recording: tap to start, tap to finish; never stops on silence ----------
+const MAX_SECONDS = 120;  // a safety limit only, far above a normal phrase
+class Recorder {
+  async start() {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
+    this.ctx = new AudioContext();
+    const source = this.ctx.createMediaStreamSource(this.stream);
+    this.node = this.ctx.createScriptProcessor(4096, 1, 1);
+    this.chunks = [];
+    this.node.onaudioprocess = e => this.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    source.connect(this.node); this.node.connect(this.ctx.destination);
+  }
+  async stop() {
+    this.node.disconnect(); this.stream.getTracks().forEach(t => t.stop());
+    const rate = this.ctx.sampleRate; await this.ctx.close();
+    const all = new Float32Array(this.chunks.reduce((n, c) => n + c.length, 0));
+    let o = 0; for (const c of this.chunks) { all.set(c, o); o += c.length; }
+    return toWav16k(all, rate);
+  }
+}
+function toWav16k(samples, rate) {
+  // Resample to 16 kHz (average over each output step) and write 16-bit PCM WAV.
+  const ratio = rate / 16000, n = Math.floor(samples.length / ratio), pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio));
+    let s = 0; for (let j = a; j < b && j < samples.length; j++) s += samples[j];
+    const v = Math.max(-1, Math.min(1, s / (b - a)));
+    pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), d = new DataView(buf);
+  const str = (off, s) => { for (let i = 0; i < s.length; i++) d.setUint8(off + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); d.setUint32(4, 36 + pcm.length * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 16000, true);
+  d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, "data"); d.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buf, 44).set(pcm);
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+function recordButton(button, hint, onAudio) {
+  let rec = null, timer = null, started = 0;
+  const idle = () => { button.textContent = "Tap to speak"; button.classList.remove("recording"); };
+  async function finish() {
+    clearInterval(timer);
+    const wav = await rec.stop(); rec = null; idle();
+    button.disabled = true; hint.textContent = "Listening back…";
+    try { await onAudio(wav); } catch (e) { hint.textContent = "Something did not work. Please try again."; }
+    button.disabled = false;
+  }
+  button.addEventListener("click", async () => {
+    if (rec) return finish();
+    try { rec = new Recorder(); await rec.start(); }
+    catch (e) { rec = null; hint.textContent = "The microphone is not available. Please allow it in the browser."; return; }
+    started = Date.now(); button.textContent = "Tap when done"; button.classList.add("recording");
+    hint.textContent = "Listening. Take your time.";
+    timer = setInterval(() => {
+      const s = Math.floor((Date.now() - started) / 1000);
+      hint.textContent = `Listening. Take your time. (${s} s)`;
+      if (s >= MAX_SECONDS) finish();
+    }, 500);
+  });
+}
+
+async function recognise(wav, k) {
+  const url = `/api/recognise?language=${settings.language}&groups=${encodeURIComponent(settings.groups)}&k=${k}`;
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+// ---------- speaking: the server voice for Kinyarwanda, the browser's voice for English ----------
+async function speak(text) {
+  if (!text) return;
+  if (serverVoice[settings.language]) {
+    const r = await fetch(`/api/speak?language=${settings.language}`, { method: "POST", body: text });
+    if (r.ok) { new Audio(URL.createObjectURL(await r.blob())).play(); return; }
+  }
+  if ("speechSynthesis" in window) {
+    const u = new SpeechSynthesisUtterance(text); u.lang = settings.language === "ky" ? "rw" : "en-GB"; speechSynthesis.speak(u);
+  }
+}
+
+// ---------- phrase mode ----------
+recordButton($("phrase-rec"), $("phrase-hint"), async wav => {
+  const out = await recognise(wav, 3);
+  const cards = $("phrase-cards"); cards.innerHTML = ""; $("phrase-chosen").hidden = true;
+  const good = (out.phrases || []).filter(p => p.similarity >= settings.threshold);
+  if (!good.length) { $("phrase-hint").textContent = "Not sure which phrase that was. Try again, or use Free speech."; return; }
+  $("phrase-hint").textContent = "Which one did you mean?";
+  for (const p of good) {
+    const b = document.createElement("button"); b.className = "card";
+    b.textContent = p.phrase;
+    if (p.meaning) { const m = document.createElement("small"); m.textContent = p.meaning; b.appendChild(m); }
+    b.addEventListener("click", () => choose(p));
+    cards.appendChild(b);
+  }
+});
+function choose(p) {
+  $("phrase-cards").innerHTML = ""; $("phrase-hint").textContent = "";
+  $("chosen-text").textContent = p.phrase; $("chosen-meaning").textContent = p.meaning || "";
+  $("phrase-chosen").hidden = false;
+}
+$("chosen-speak").addEventListener("click", () => speak($("chosen-text").textContent));
+$("chosen-again").addEventListener("click", () => { $("phrase-chosen").hidden = true; $("phrase-hint").textContent = "Take your time. Tap again when you are done."; });
+
+// ---------- free mode ----------
+let lastFree = null, showEvery = false;
+recordButton($("free-rec"), $("free-hint"), async wav => {
+  lastFree = await recognise(wav, 1); showEvery = !settings.fluent;
+  $("free-hint").textContent = lastFree.verbatim ? "Lighter words are ones the app is less sure of." : "Nothing came through. Please try again.";
+  renderFree();
+});
+function renderFree() {
+  const box = $("free-text"); box.innerHTML = ""; $("free-edit").hidden = true; box.hidden = false;
+  $("free-result").hidden = !lastFree || !lastFree.verbatim;
+  if (!lastFree) return;
+  const fluentWords = lastFree.fluent.split(" ");
+  // Free text: either every word, or the fluent words (repetitions removed), each marked when the model was unsure.
+  const words = showEvery ? lastFree.words : alignFluent(lastFree.words, fluentWords);
+  for (const w of words) {
+    const s = document.createElement("span"); s.textContent = w.word + " ";
+    if (w.confidence < 0.5) s.className = "unsure";
+    box.appendChild(s);
+  }
+  $("free-verbatim").textContent = showEvery ? "Hide repeated words" : "Show every word";
+}
+function alignFluent(words, fluentWords) {
+  // The fluent text keeps the last of each repeated run, so walk from the end and keep matching words.
+  const out = []; let j = fluentWords.length - 1;
+  for (let i = words.length - 1; i >= 0 && j >= 0; i--) if (words[i].word === fluentWords[j]) { out.unshift(words[i]); j--; }
+  return out.length === fluentWords.length ? out : fluentWords.map(w => ({ word: w, confidence: 1 }));
+}
+$("free-verbatim").addEventListener("click", () => { showEvery = !showEvery; renderFree(); });
+$("free-edit-btn").addEventListener("click", () => {
+  const ed = $("free-edit");
+  if (ed.hidden) { ed.value = $("free-text").textContent.trim(); ed.hidden = false; $("free-text").hidden = true; ed.focus(); $("free-edit-btn").textContent = "Done"; }
+  else { $("free-text").textContent = ed.value; ed.hidden = true; $("free-text").hidden = false; $("free-edit-btn").textContent = "Edit"; }
+});
+$("free-speak").addEventListener("click", () => speak($("free-edit").hidden ? $("free-text").textContent.trim() : $("free-edit").value.trim()));
+</script>
+</body>
+</html>
