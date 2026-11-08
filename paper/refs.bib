@@ -1,7 +1,6 @@
-% Bibliography for the paper draft.
-% Entries without a "comment" field come from the reference list of the project's problem statement.
-% Entries with comment = {CHECK} (not printed) were added from memory while drafting: verify authors, title, venue, year and pages against the real
-% paper before relying on them. None was invented on purpose, but none has been checked yet.
+% Bibliography for the paper draft. Entries were checked on 9 Nov 2026 against Crossref, ISCA, ACL Anthology, arXiv, JMLR, PMLR,
+% GitHub or Hugging Face records (the source is noted above each checked entry). Fields that could not be verified carry a comment.
+% Not verified: DEMAND volume 19, the exact title of cdli_en_data (gated dataset), first names of Bisani and Fiscus (records give initials).
 
 @misc{cdli_ky_data,
   author = {{Centre for Digital Language Inclusion}},
@@ -15,8 +14,9 @@
   title = {Rwandan {English} Non-Standard Speech Dataset (Version 1.0)},
   year = {2026},
   howpublished = {Hugging Face, \url{https://huggingface.co/datasets/cdli/rwandan_english_nonstandard_speech_v1.0}},
-  comment = {CHECK}
+  comment = {repository, year (created Aug 2026) and content (32.7 h, 7,592 samples, 44 speakers) confirmed by the Hugging Face API; the exact title is not on a public page (gated dataset), so the title is not verified}
 }
+
 
 @misc{cdli_whisper_large,
   author = {{Centre for Digital Language Inclusion}},
@@ -30,48 +30,61 @@
   title = {Connectionist temporal classification: Labelling unsegmented sequence data with recurrent neural networks},
   booktitle = {Proceedings of the 23rd International Conference on Machine Learning},
   pages = {369--376},
-  year = {2006}
+  year = {2006},
+  doi = {10.1145/1143844.1143891}
 }
+% source: Crossref (the record's title is shortened to "Connectionist temporal classification"; the subtitle is from the existing entry). Added DOI.
 
 @inproceedings{green2021euphonia,
   author = {Green, Jordan R. and MacDonald, Robert L. and Jiang, Pan-Pan and Cattiau, Julie and Heywood, Rus and Cave, Richard and Seaver, Katie and Ladewig, Marilyn A. and Tobin, Jimmy and Brenner, Michael P. and Nelson, Philip C. and Tomanek, Katrin},
-  title = {Automatic speech recognition of disordered speech: Personalized models outperforming human listeners on short phrases},
-  booktitle = {Proceedings of Interspeech},
+  title = {Automatic Speech Recognition of Disordered Speech: Personalized Models Outperforming Human Listeners on Short Phrases},
+  booktitle = {Proceedings of Interspeech 2021},
   pages = {4778--4782},
-  year = {2021}
+  year = {2021},
+  doi = {10.21437/Interspeech.2021-1384}
 }
+% source: Crossref. Added DOI.
 
 @inproceedings{gulati2020conformer,
   author = {Gulati, Anmol and Qin, James and Chiu, Chung-Cheng and Parmar, Niki and Zhang, Yu and Yu, Jiahui and Han, Wei and Wang, Shibo and Zhang, Zhengdong and Wu, Yonghui and Pang, Ruoming},
-  title = {Conformer: Convolution-augmented Transformer for speech recognition},
-  booktitle = {Proceedings of Interspeech},
+  title = {Conformer: Convolution-augmented Transformer for Speech Recognition},
+  booktitle = {Proceedings of Interspeech 2020},
   pages = {5036--5040},
-  year = {2020}
+  year = {2020},
+  doi = {10.21437/Interspeech.2020-3015}
 }
+% source: Crossref. Added DOI.
 
 @inproceedings{koenecke2024careless,
   author = {Koenecke, Allison and Choi, Anna Seo Gyeong and Mei, Katelyn X. and Schellmann, Hilke and Sloane, Mona},
-  title = {Careless {Whisper}: Speech-to-text hallucination harms},
+  title = {Careless {Whisper}: Speech-to-Text Hallucination Harms},
   booktitle = {Proceedings of the ACM Conference on Fairness, Accountability, and Transparency (FAccT)},
-  year = {2024}
+  pages = {1672--1681},
+  year = {2024},
+  doi = {10.1145/3630106.3658996}
 }
+% source: Crossref. Added pages and DOI.
 
 @article{kumurenzi2022rehab,
-  author = {Kumurenzi, Anne and Richardson, Julie and Thabane, Lehana and Kagwiza, Jeanne and Musabyemariya, Ign{\'e}e and Bosch, Jackie},
+  author = {Kumurenzi, Anne and Richardson, Julie and Thabane, Lehana and Kagwiza, Jeanne and Musabyemariya, Ines and Bosch, Jackie},
   title = {Provision and use of physical rehabilitation services for adults with disabilities in {Rwanda}: A descriptive study},
   journal = {African Journal of Disability},
   volume = {11},
   pages = {a1004},
-  year = {2022}
+  year = {2022},
+  doi = {10.4102/ajod.v11i0.1004}
 }
+% source: Crossref. Fixed the fifth author's first name (Ines, not Ign\'ee); added DOI. See verification.md: the abstract does not support the claim it is cited for.
 
 @inproceedings{lea2023stutter,
-  author = {Lea, Colin and Huang, Zifang and Narain, Jaya and Tooley, Lauren and Yee, Dianna and Tran, Dung and Georgiou, Panayiotis and Bigham, Jeffrey P. and Findlater, Leah},
-  title = {From user perceptions to technical improvement: Enabling people who stutter to better use speech recognition},
+  author = {Lea, Colin and Huang, Zifang and Narain, Jaya and Tooley, Lauren and Yee, Dianna and Tran, Dung Tien and Georgiou, Panayiotis and Bigham, Jeffrey P. and Findlater, Leah},
+  title = {From User Perceptions to Technical Improvement: Enabling People Who Stutter to Better Use Speech Recognition},
   booktitle = {Proceedings of the CHI Conference on Human Factors in Computing Systems},
-  pages = {Article 361},
-  year = {2023}
+  pages = {1--16},
+  year = {2023},
+  doi = {10.1145/3544548.3581224}
 }
+% source: Crossref. "Article 361" in refs.bib is not in the Crossref record; replaced by the record's pages 1-16. Added DOI.
 
 @misc{nvidia_rw_conformer,
   author = {{NVIDIA}},
@@ -109,29 +122,33 @@
 
 @inproceedings{tomanek2021adapters,
   author = {Tomanek, Katrin and Zayats, Vicky and Padfield, Dirk and Vaillancourt, Kara and Biadsy, Fadi},
-  title = {Residual adapters for parameter-efficient {ASR} adaptation to atypical and accented speech},
-  booktitle = {Proceedings of the Conference on Empirical Methods in Natural Language Processing},
+  title = {Residual Adapters for Parameter-Efficient {ASR} Adaptation to Atypical and Accented Speech},
+  booktitle = {Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing},
   pages = {6751--6760},
-  year = {2021}
+  year = {2021},
+  doi = {10.18653/v1/2021.emnlp-main.541}
 }
+% source: Crossref + ACL Anthology. Added DOI.
 
 @inproceedings{yee2023phrase,
   author = {Yee, Dianna and Lea, Colin and Narain, Jaya and Huang, Zifang and Tooley, Lauren and Bigham, Jeffrey P. and Findlater, Leah},
-  title = {Latent phrase matching for dysarthric speech},
-  booktitle = {Proceedings of Interspeech},
+  title = {Latent Phrase Matching for Dysarthric Speech},
+  booktitle = {Proceedings of Interspeech 2023},
   pages = {161--165},
-  year = {2023}
+  year = {2023},
+  doi = {10.21437/Interspeech.2023-1921}
 }
-
-% ---- added while drafting: CHECK every entry below ----
+% source: Crossref + ISCA archive. Added DOI.
 
 @inproceedings{lea2021sep28k,
   author = {Lea, Colin and Mitra, Vikramjit and Joshi, Aparna and Kajarekar, Sachin and Bigham, Jeffrey P.},
-  title = {{SEP-28k}: A dataset for stuttering event detection from podcasts with people who stutter},
+  title = {{SEP-28k}: A Dataset for Stuttering Event Detection from Podcasts with People Who Stutter},
   booktitle = {Proceedings of the IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)},
+  pages = {6798--6802},
   year = {2021},
-  comment = {CHECK}
+  doi = {10.1109/ICASSP39728.2021.9413520}
 }
+% source: Crossref. Added pages and DOI.
 
 @article{ratner2018fluencybank,
   author = {Bernstein Ratner, Nan and MacWhinney, Brian},
@@ -140,122 +157,315 @@
   volume = {56},
   pages = {69--80},
   year = {2018},
-  comment = {CHECK}
+  doi = {10.1016/j.jfludis.2018.03.002}
 }
+% source: Crossref. Added DOI; all other fields were correct. No abstract was available (Crossref and OpenAlex).
 
 @inproceedings{mitra2021dysfluent,
   author = {Mitra, Vikramjit and Huang, Zifang and Lea, Colin and Tooley, Lauren and Wu, Sarah and Botten, Darren and Palekar, Ashwini and Thelapurath, Shrinath and Georgiou, Panayiotis and Kajarekar, Sachin and Bigham, Jeffrey},
-  title = {Analysis and tuning of a voice assistant system for dysfluent speech},
-  booktitle = {Proceedings of Interspeech},
+  title = {Analysis and Tuning of a Voice Assistant System for Dysfluent Speech},
+  booktitle = {Proceedings of Interspeech 2021},
+  pages = {4848--4852},
   year = {2021},
-  comment = {CHECK}
+  doi = {10.21437/Interspeech.2021-2006}
 }
+% source: Crossref + ISCA archive. Added pages and DOI. Crossref spells the last author "Jefferey"; kept "Jeffrey" (likely a typo in the record, not verified).
 
 @misc{seamless2023,
-  author = {{Seamless Communication} and Barrault, Lo{\"\i}c and others},
-  title = {{SeamlessM4T}: Massively multilingual \& multimodal machine translation},
+  author = {{Seamless Communication} and Barrault, Lo{\"\i}c and Chung, Yu-An and Meglioli, Mariano Cora and Dale, David and Dong, Ning and Duquenne, Paul-Ambroise and Elsahar, Hady and Gong, Hongyu and Heffernan, Kevin and Hoffman, John and Klaiber, Christopher and others},
+  title = {{SeamlessM4T}: Massively Multilingual \& Multimodal Machine Translation},
   year = {2023},
   howpublished = {arXiv:2308.11596},
-  comment = {CHECK; introduces w2v-BERT 2.0}
+  note = {Preprint}
 }
+% source: arXiv API (68 authors; first 12 listed, then "others"). The abstract confirms it introduces w2v-BERT 2.0.
 
 @inproceedings{chung2021w2vbert,
   author = {Chung, Yu-An and Zhang, Yu and Han, Wei and Chiu, Chung-Cheng and Qin, James and Pang, Ruoming and Wu, Yonghui},
-  title = {{W2v-BERT}: Combining contrastive learning and masked language modeling for self-supervised speech pre-training},
+  title = {{w2v-BERT}: Combining Contrastive Learning and Masked Language Modeling for Self-Supervised Speech Pre-Training},
   booktitle = {Proceedings of the IEEE Automatic Speech Recognition and Understanding Workshop (ASRU)},
+  pages = {244--250},
   year = {2021},
-  comment = {CHECK}
+  doi = {10.1109/ASRU51503.2021.9688253}
 }
+% source: Crossref. Added pages and DOI.
 
 @inproceedings{heafield2011kenlm,
   author = {Heafield, Kenneth},
-  title = {{KenLM}: Faster and smaller language model queries},
+  title = {{KenLM}: Faster and Smaller Language Model Queries},
   booktitle = {Proceedings of the Sixth Workshop on Statistical Machine Translation},
   pages = {187--197},
   year = {2011},
-  comment = {CHECK}
+  address = {Edinburgh, Scotland},
+  publisher = {Association for Computational Linguistics},
+  url = {https://aclanthology.org/W11-2123/}
 }
+% source: ACL Anthology BibTeX. No change except address, publisher, url.
 
 @inproceedings{ardila2020commonvoice,
   author = {Ardila, Rosana and Branson, Megan and Davis, Kelly and Kohler, Michael and Meyer, Josh and Henretty, Michael and Morais, Reuben and Saunders, Lindsay and Tyers, Francis and Weber, Gregor},
-  title = {Common {Voice}: A massively-multilingual speech corpus},
-  booktitle = {Proceedings of the Language Resources and Evaluation Conference (LREC)},
+  title = {Common {Voice}: A Massively-Multilingual Speech Corpus},
+  booktitle = {Proceedings of the Twelfth Language Resources and Evaluation Conference},
   pages = {4218--4222},
   year = {2020},
-  comment = {CHECK}
+  address = {Marseille, France},
+  publisher = {European Language Resources Association},
+  url = {https://aclanthology.org/2020.lrec-1.520/}
 }
+% source: ACL Anthology BibTeX. Authors and pages were correct.
 
 @inproceedings{thiemann2013demand,
   author = {Thiemann, Joachim and Ito, Nobutaka and Vincent, Emmanuel},
-  title = {The diverse environments multi-channel acoustic noise database ({DEMAND}): A database of multichannel environmental noise recordings},
+  title = {The Diverse Environments Multi-channel Acoustic Noise Database ({DEMAND}): A database of multichannel environmental noise recordings},
   booktitle = {Proceedings of Meetings on Acoustics},
   volume = {19},
+  pages = {035081},
   year = {2013},
-  comment = {CHECK}
+  doi = {10.1121/1.4799597},
+  comment = {volume 19 not in the Crossref record; not verified}
 }
+% source: Crossref. Added pages (article 035081) and DOI.
 
 @inproceedings{bisani2004bootstrap,
   author = {Bisani, Maximilian and Ney, Hermann},
   title = {Bootstrap estimates for confidence intervals in {ASR} performance evaluation},
   booktitle = {Proceedings of the IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)},
+  volume = {1},
+  pages = {I-409--I-412},
   year = {2004},
-  comment = {CHECK}
+  doi = {10.1109/ICASSP.2004.1326009},
+  comment = {Crossref gives initials only (M. and H.); full first names not verified}
 }
+% source: Crossref (no publication date in the record; year from the proceedings title "2004 IEEE ICASSP").
 
 @inproceedings{fiscus1997rover,
   author = {Fiscus, Jonathan G.},
-  title = {A post-processing system to yield reduced word error rates: Recognizer output voting error reduction ({ROVER})},
+  title = {A post-processing system to yield reduced word error rates: Recognizer Output Voting Error Reduction ({ROVER})},
   booktitle = {Proceedings of the IEEE Workshop on Automatic Speech Recognition and Understanding},
+  pages = {347--354},
   year = {1997},
-  comment = {CHECK}
+  doi = {10.1109/ASRU.1997.659110},
+  comment = {Crossref gives "Fiscus, J.G."; first name not verified}
 }
+% source: Crossref. Added pages and DOI.
 
 @misc{graves2012transducer,
   author = {Graves, Alex},
-  title = {Sequence transduction with recurrent neural networks},
+  title = {Sequence Transduction with Recurrent Neural Networks},
   year = {2012},
   howpublished = {arXiv:1211.3711},
-  comment = {CHECK}
+  note = {Preprint}
 }
+% source: arXiv API. No change.
 
 @misc{kuchaiev2019nemo,
   author = {Kuchaiev, Oleksii and Li, Jason and Nguyen, Huyen and Hrinchuk, Oleksii and Leary, Ryan and Ginsburg, Boris and Kriman, Samuel and Beliaev, Stanislav and Lavrukhin, Vitaly and Cook, Jack and Castonguay, Patrice and Popova, Mariya and Huang, Jocelyn and Cohen, Jonathan M.},
-  title = {{NeMo}: A toolkit for building {AI} applications using neural modules},
+  title = {{NeMo}: a toolkit for building {AI} applications using Neural Modules},
   year = {2019},
   howpublished = {arXiv:1909.09577},
-  comment = {CHECK}
+  note = {Preprint}
 }
+% source: arXiv API. No change.
 
 @inproceedings{rekesh2023fastconformer,
   author = {Rekesh, Dima and Koluguri, Nithin Rao and Kriman, Samuel and Majumdar, Somshubra and Noroozi, Vahid and Huang, He and Hrinchuk, Oleksii and Puvvada, Krishna and Kumar, Ankur and Balam, Jagadeesh and Ginsburg, Boris},
-  title = {Fast {Conformer} with linearly scalable attention for efficient speech recognition},
+  title = {Fast {Conformer} With Linearly Scalable Attention For Efficient Speech Recognition},
   booktitle = {Proceedings of the IEEE Automatic Speech Recognition and Understanding Workshop (ASRU)},
+  pages = {1--8},
   year = {2023},
-  comment = {CHECK}
+  doi = {10.1109/ASRU57964.2023.10389701}
 }
+% source: Crossref (also arXiv:2305.05084). Added pages and DOI.
 
 @article{olatunji2023afrispeech,
   author = {Olatunji, Tobi and Afonja, Tejumade and Yadavalli, Aditya and Emezue, Chris Chinenye and Singh, Sahib and Dossou, Bonaventure F. P. and Osuchukwu, Joanne and Osei, Salomey and Tonja, Atnafu Lambebo and Etori, Naome and Mbataku, Clinton},
-  title = {{AfriSpeech-200}: Pan-African accented speech dataset for clinical and general domain {ASR}},
+  title = {{AfriSpeech-200}: Pan-African Accented Speech Dataset for Clinical and General Domain {ASR}},
   journal = {Transactions of the Association for Computational Linguistics},
   volume = {11},
   pages = {1669--1685},
   year = {2023},
-  comment = {CHECK}
+  doi = {10.1162/tacl_a_00627}
 }
+% source: Crossref. Added DOI; other fields were correct.
 
 @inproceedings{shor2019personalizing,
   author = {Shor, Joel and Emanuel, Dotan and Lang, Oran and Tuval, Omry and Brenner, Michael and Cattiau, Julie and Vieira, Fernando and McNally, Maeve and Charbonneau, Taylor and Nollstadt, Melissa and Hassidim, Avinatan and Matias, Yossi},
-  title = {Personalizing {ASR} for dysarthric and accented speech with limited data},
-  booktitle = {Proceedings of Interspeech},
+  title = {Personalizing {ASR} for Dysarthric and Accented Speech with Limited Data},
+  booktitle = {Proceedings of Interspeech 2019},
+  pages = {784--788},
   year = {2019},
-  comment = {CHECK}
+  doi = {10.21437/Interspeech.2019-1427}
 }
+% source: Crossref + ISCA archive. Added pages and DOI.
 
 @misc{pyctcdecode,
   author = {{Kensho Technologies}},
-  title = {pyctcdecode: A fast beam search decoder for {CTC} models},
+  title = {pyctcdecode: A fast and lightweight python-based {CTC} beam search decoder for speech recognition},
   howpublished = {\url{https://github.com/kensho-technologies/pyctcdecode}},
-  year = {2021},
-  comment = {CHECK}
+  year = {2021}
 }
+% source: GitHub API (repository description; created June 2021; Apache-2.0). Title changed to the repository's own description.
+
+@inproceedings{sridhar2025stutter,
+  author = {Sridhar, Charan and Wu, Shaomei},
+  title = {J-j-j-just Stutter: Benchmarking {Whisper}'s Performance Disparities on Different Stuttering Patterns},
+  booktitle = {Proceedings of Interspeech 2025},
+  pages = {3753--3757},
+  year = {2025},
+  doi = {10.21437/Interspeech.2025-2700}
+}
+% source: Crossref + ISCA archive
+
+@inproceedings{mujtaba2024lost,
+  author = {Mujtaba, Dena and Mahapatra, Nihar and Arney, Megan and Yaruss, J. Scott and Gerlach-Houck, Hope and Herring, Caryn and Bin, Jia},
+  title = {Lost in Transcription: Identifying and Quantifying the Accuracy Biases of Automatic Speech Recognition Systems Against Disfluent Speech},
+  booktitle = {Proceedings of the 2024 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)},
+  pages = {4795--4809},
+  year = {2024},
+  doi = {10.18653/v1/2024.naacl-long.269}
+}
+% source: Crossref + ACL Anthology (Crossref gives "Yaruss, J"; middle initial taken from the Interspeech 2024 record of the same author)
+
+@inproceedings{mujtaba2024inclusive,
+  author = {Mujtaba, Dena and Mahapatra, Nihar R. and Arney, Megan and Yaruss, J. Scott and Herring, Caryn and Bin, Jia},
+  title = {Inclusive {ASR} for Disfluent Speech: Cascaded Large-Scale Self-Supervised Learning with Targeted Fine-Tuning and Data Augmentation},
+  booktitle = {Proceedings of Interspeech 2024},
+  pages = {1275--1279},
+  year = {2024},
+  doi = {10.21437/Interspeech.2024-2246}
+}
+% source: Crossref + ISCA archive
+
+@inproceedings{mujtaba2025finetuning,
+  author = {Mujtaba, Dena and Mahapatra, Nihar R.},
+  title = {Fine-Tuning {ASR} for Stuttered Speech: Personalized vs. Generalized Approaches},
+  booktitle = {Proceedings of Interspeech 2025},
+  pages = {3568--3572},
+  year = {2025},
+  doi = {10.21437/Interspeech.2025-2373}
+}
+% source: Crossref + ISCA archive
+
+@inproceedings{gong2024as70,
+  author = {Gong, Rong and Xue, Hongfei and Wang, Lezhi and Xu, Xin and Li, Qisheng and Xie, Lei and Bu, Hui and Wu, Shaomei and Zhou, Jiaming and Qin, Yong and Zhang, Binbin and Du, Jun and Bin, Jia and Li, Ming},
+  title = {{AS-70}: A {Mandarin} stuttered speech dataset for automatic speech recognition and stuttering event detection},
+  booktitle = {Proceedings of Interspeech 2024},
+  pages = {5098--5102},
+  year = {2024},
+  doi = {10.21437/Interspeech.2024-918}
+}
+% source: Crossref + ISCA archive
+
+@inproceedings{xue2024challenge,
+  author = {Xue, Hongfei and Gong, Rong and Shao, Mingchen and Xu, Xin and Wang, Lezhi and Xie, Lei and Bu, Hui and Zhou, Jiaming and Qin, Yong and Du, Jun and Li, Ming and Zhang, Binbin and Jia, Bin},
+  title = {Findings of the 2024 {Mandarin} Stuttering Event Detection and Automatic Speech Recognition Challenge},
+  booktitle = {Proceedings of the IEEE Spoken Language Technology Workshop (SLT)},
+  pages = {385--392},
+  year = {2024},
+  doi = {10.1109/SLT61566.2024.10832208}
+}
+% source: Crossref (abstract from OpenAlex). Crossref lists the last author as "Jia, Bin"; in the AS-70 record the same person is "Bin, Jia".
+
+@inproceedings{zheng2025sap,
+  author = {Zheng, Xiuwen and Phukon, Bornali and Na, Jonghwan and Cutrell, Ed and Han, Kyu J. and Hasegawa-Johnson, Mark and Jiang, Pan-Pan and Kuila, Aadhrik and Lea, Colin and MacDonald, Bob and Mantena, Gautam and Ravichandran, Venkatesh and Sari, Leda and Tomanek, Katrin and Yoo, Chang D. and Zwilling, Chris},
+  title = {The {Interspeech} 2025 {Speech Accessibility Project} Challenge},
+  booktitle = {Proceedings of Interspeech 2025},
+  pages = {3269--3273},
+  year = {2025},
+  doi = {10.21437/Interspeech.2025-566}
+}
+% source: Crossref + ISCA archive (also arXiv:2507.22047; cite the Interspeech version)
+
+@article{tobin2024conversational,
+  author = {Tobin, Jimmy and Nelson, Phillip and MacDonald, Bob and Heywood, Rus and Cave, Richard and Seaver, Katie and Desjardins, Antoine and Jiang, Pan-Pan and Green, Jordan R.},
+  title = {Automatic Speech Recognition of Conversational Speech in Individuals With Disordered Speech},
+  journal = {Journal of Speech, Language, and Hearing Research},
+  volume = {67},
+  number = {11},
+  pages = {4176--4185},
+  year = {2024},
+  doi = {10.1044/2024_JSLHR-24-00045}
+}
+% source: Crossref (abstract from OpenAlex)
+
+@inproceedings{ayoka2024ghana,
+  author = {Ayoka, Gifty and Barbareschi, Giulia and Cave, Richard and Holloway, Catherine},
+  title = {Enhancing Communication Equity: Evaluation of an Automated Speech Recognition Application in {Ghana}},
+  booktitle = {Proceedings of the CHI Conference on Human Factors in Computing Systems},
+  pages = {1--16},
+  year = {2024},
+  doi = {10.1145/3613904.3641903}
+}
+% source: Crossref (abstract from OpenAlex). Crossref gives pages 1-16; the ACM article number was not in the record.
+
+@inproceedings{nzeyimana2024kinyarwanda,
+  author = {Nzeyimana, Antoine},
+  title = {Improving {Kinyarwanda} Speech Recognition Via Semi-Supervised Learning},
+  booktitle = {Proceedings of the IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)},
+  pages = {10701--10705},
+  year = {2024},
+  doi = {10.1109/ICASSP48485.2024.10447447}
+}
+% source: Crossref (abstract from OpenAlex). An earlier preprint is arXiv:2308.11863 (KinSPEAK), with 15.6% instead of 15.9% on Common Voice.
+
+@misc{akera2025data,
+  author = {Akera, Benjamin and Nafula, Evelyn and Walukagga, Patrick and Yiga, Gilbert and Quinn, John and Mwebaze, Ernest},
+  title = {How much speech data is necessary for {ASR} in {African} languages? {An} evaluation of data scaling in {Kinyarwanda} and {Kikuyu}},
+  year = {2025},
+  howpublished = {arXiv:2510.07221},
+  note = {Preprint}
+}
+% source: arXiv API. The candidate list had "Ouma" as second author; the arXiv record says Evelyn Nafula. The DataCite DOI 10.48550/arXiv.2510.07221 was not found on Crossref (expected, arXiv DOIs are DataCite).
+
+@inproceedings{elmadany2025voice,
+  author = {Elmadany, AbdelRahim A. and Kwon, Sang Yun and Toyin, Hawau Olamide and Alcoba Inciarte, Alcides and Aldarmaki, Hanan and Abdul-Mageed, Muhammad},
+  title = {Voice of a Continent: Mapping {Africa}'s Speech Technology Frontier},
+  booktitle = {Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing},
+  pages = {11039--11061},
+  year = {2025},
+  doi = {10.18653/v1/2025.emnlp-main.559}
+}
+% source: Crossref + ACL Anthology
+
+@article{georgescu2021hardware,
+  author = {Georgescu, Alexandru-Lucian and Pappalardo, Alessandro and Cucu, Horia and Blott, Michaela},
+  title = {Performance vs. hardware requirements in state-of-the-art automatic speech recognition},
+  journal = {EURASIP Journal on Audio, Speech, and Music Processing},
+  volume = {2021},
+  number = {1},
+  pages = {28},
+  year = {2021},
+  doi = {10.1186/s13636-021-00217-4}
+}
+% source: Crossref (article number 28)
+
+@inproceedings{liu2024lm,
+  author = {Liu, Zoey and Venkateswaran, Nitin and Le Ferrand, Eric and Prud'hommeaux, Emily},
+  title = {How Important is a Language Model for Low-resource {ASR}?},
+  booktitle = {Findings of the Association for Computational Linguistics: ACL 2024},
+  pages = {206--213},
+  year = {2024},
+  doi = {10.18653/v1/2024.findings-acl.13}
+}
+% source: Crossref + ACL Anthology
+
+@inproceedings{ko2017augmentation,
+  author = {Ko, Tom and Peddinti, Vijayaditya and Povey, Daniel and Seltzer, Michael L. and Khudanpur, Sanjeev},
+  title = {A study on data augmentation of reverberant speech for robust speech recognition},
+  booktitle = {Proceedings of the IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)},
+  pages = {5220--5224},
+  year = {2017},
+  doi = {10.1109/ICASSP.2017.7953152}
+}
+% source: Crossref (abstract from OpenAlex)
+
+@inproceedings{liu2020blockwise,
+  author = {Liu, Zhe and Peng, Fuchun},
+  title = {Statistical Testing on {ASR} Performance via Blockwise Bootstrap},
+  booktitle = {Proceedings of Interspeech 2020},
+  pages = {596--600},
+  year = {2020},
+  doi = {10.21437/Interspeech.2020-1338}
+}
+% source: Crossref + ISCA archive
+

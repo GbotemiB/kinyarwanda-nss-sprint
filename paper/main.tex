@@ -29,7 +29,8 @@
 \maketitle
 
 \begin{abstract}
-Automatic speech recognition (ASR) often fails people who stutter, and no published system covers stuttered Kinyarwanda. Using a new
+Automatic speech recognition (ASR) often fails people who stutter, and apart from the dataset's own baseline models, no published work
+evaluates ASR on stuttered Kinyarwanda. Using a new
 dataset of 61.7 hours from 61 Rwandan speakers, 52 of whom stutter, we reproduce the published fine-tuned Whisper baselines and show
 that their headline figure is a per-utterance score with a specific text normaliser. A 120M-parameter Conformer-CTC model fine-tuned on
 stuttered speech matches a 1.55B-parameter fine-tuned Whisper (38.6 against 39.9\% pooled word error rate, WER), never produces
@@ -42,10 +43,11 @@ wrong. With only 9 test speakers, we report speaker-bootstrap intervals and seed
 
 \section{Introduction}
 Speech interfaces are now common, yet people who stutter are often misrecognised or cut off by them~\cite{lea2023stutter,mitra2021dysfluent}.
-Large sequence-to-sequence recognisers such as Whisper~\cite{radford2023whisper} add a further risk: they can loop or invent text during
-long pauses~\cite{koenecke2024careless}, which are frequent in stuttered speech. Work on non-standard speech has focused on English and
-other high-resource languages~\cite{green2021euphonia,tomanek2021adapters,shor2019personalizing}. In Rwanda, speech and language therapists are
-almost absent~\cite{kumurenzi2022rehab}, and we know of no tool that recognises non-standard Kinyarwanda speech.
+Large sequence-to-sequence recognisers such as Whisper~\cite{radford2023whisper} add a further risk: they can invent text during long
+pauses~\cite{koenecke2024careless} and hallucinate on stuttered sound repetitions~\cite{sridhar2025stutter}. Work on non-standard speech has focused on English and
+other high-resource languages~\cite{green2021euphonia,tomanek2021adapters,shor2019personalizing}. In Rwanda, rehabilitation services are scarce~\cite{kumurenzi2022rehab}\todo{find a source for the shortage of speech and language
+therapists specifically; this reference covers physical rehabilitation}, and apart from the CDLI baseline models we know of no published
+work on recognising non-standard Kinyarwanda speech.
 
 The Centre for Digital Language Inclusion (CDLI) recently released Kinyarwanda and Rwandan English non-standard speech datasets with
 fine-tuned Whisper baselines~\cite{cdli_ky_data,cdli_whisper_large}. We ask whether a \emph{small} model can match those baselines, run on
@@ -60,18 +62,52 @@ matches the 1.55B-parameter baseline at a fraction of the CPU cost.
 \end{itemize}
 
 \section{Related work}
-\textbf{Stuttering and ASR.} Datasets such as SEP-28k~\cite{lea2021sep28k} and FluencyBank~\cite{ratner2018fluencybank} target
-stuttering-event detection in English. Lea et al.~\cite{lea2023stutter} studied how people who stutter experience commercial ASR and
-proposed technical changes, and Mitra et al.~\cite{mitra2021dysfluent} tuned a voice assistant for dysfluent speech.
-\textbf{Non-standard speech.} Personalised and adapted models improve recognition of dysarthric and accented
-speech~\cite{shor2019personalizing,green2021euphonia,tomanek2021adapters}; phrase matching helps when only a known set of phrases is
-needed~\cite{yee2023phrase}. \textbf{Kinyarwanda and African-language ASR.} Massively multilingual models cover
-Kinyarwanda~\cite{pratap2024mms,omnilingual2025}, NVIDIA released Conformer models trained on Common
-Voice~\cite{nvidia_rw_conformer,ardila2020commonvoice}, and AfriSpeech-200 addresses African-accented English~\cite{olatunji2023afrispeech}.
-To our knowledge no prior work evaluates ASR on stuttered Kinyarwanda. \todo{extend after a proper literature search; verify the references marked CHECK in refs.bib}
+\subsection{Stuttering and speech recognition}
+Speech recognisers work less well for people who stutter. Mitra et al.\ found that a voice assistant's intended-speech WER was 13.6
+points worse for people who stutter, and that tuning decoding parameters cut it by 24\% relative~\cite{mitra2021dysfluent}. In a survey
+of 61 people who stutter, Lea et al.\ found that users are often cut off or misunderstood, and their technical changes lowered WER from
+25.4 to 9.9\%~\cite{lea2023stutter}. Six leading recognisers all show an accuracy bias against disfluent speech~\cite{mujtaba2024lost}.
+Whisper~\cite{radford2023whisper} hallucinates on over 20\% of sound repetitions~\cite{sridhar2025stutter}, and its hallucinations are
+more frequent for speakers with long non-vocal stretches~\cite{koenecke2024careless}. Fine-tuning helps: wav2vec~2.0 fine-tuned on a
+small disfluent set with disfluency augmentation lowers WER~\cite{mujtaba2024inclusive}, and personalised models beat generalised ones,
+most clearly on spontaneous speech~\cite{mujtaba2025finetuning}. Most stuttering corpora are English, such as SEP-28k for event
+detection~\cite{lea2021sep28k} and FluencyBank~\cite{ratner2018fluencybank}. AS-70 added Mandarin, with verbatim transcripts, and
+fine-tuning Whisper and HuBERT on it improved recognition~\cite{gong2024as70}; it was then used for a shared
+challenge~\cite{xue2024challenge}. These studies use English or Mandarin and mostly large models. We study Kinyarwanda and ask whether
+small CTC models that run on a CPU can match a large fine-tuned Whisper.
+
+\subsection{Non-standard speech and assistive use}
+For other non-standard speech, personalisation is the main tool. Personalised fine-tuning cut WER by 62\% relative for speakers with
+ALS, most of it from 5 minutes of data~\cite{shor2019personalizing}, personalised models beat human listeners on short phrases~\cite{green2021euphonia},
+and residual adapters reach similar gains while updating under 0.5\% of the weights~\cite{tomanek2021adapters}. In the Speech
+Accessibility Project challenge (over 400 hours, more than 500 speakers), 12 of 22 teams beat a Whisper large-v2
+baseline~\cite{zheng2025sap}. Recognition is worse on conversational than on read disordered speech~\cite{tobin2024conversational};
+our data are read sentences and picture descriptions. When only a known set of phrases is needed, Yee et al.\ recognise them by
+acoustic query-by-example and beat a commercial recogniser with 50 phrases~\cite{yee2023phrase}; our phrase mode instead matches the
+text output of a general recogniser to a sentence bank. In Ghana, a study of Google Project Relate with speech and language therapists
+and 20 users showed the need for local adaptation and support~\cite{ayoka2024ghana}; that tool works in English only.
+
+\subsection{Kinyarwanda and African-language ASR}
+Massively multilingual models cover Kinyarwanda~\cite{pratap2024mms,omnilingual2025}. Semi-supervised learning reached 3.2\% WER on a
+studio dataset and 15.9\% on Common Voice~\cite{nzeyimana2024kinyarwanda,ardila2020commonvoice}, and a data-scaling study of Whisper
+(preprint) reports WER under 13\% from 50 hours of Kinyarwanda~\cite{akera2025data}. Benchmarks and models now span many African
+languages~\cite{elmadany2025voice}, and AfriSpeech-200 covers African-accented English~\cite{olatunji2023afrispeech}. All of this work
+uses typical speech. To our knowledge, apart from the CDLI model cards~\cite{cdli_whisper_large}, no prior work evaluates ASR on
+stuttered or other non-standard Kinyarwanda speech.
+
+\subsection{Efficient models, language models, noise and evaluation}
+Conformer and Fast Conformer models target accuracy at low compute~\cite{gulati2020conformer,rekesh2023fastconformer}, and a survey of
+ASR toolkits shows a clear trade-off between accuracy and hardware needs~\cite{georgescu2021hardware}. Across nine very small corpora,
+decoding with an n-gram language model always lowered WER, while a larger language model helped only when the audio corpus was already
+large~\cite{liu2024lm}; we use KenLM~\cite{heafield2011kenlm}. Training on simulated noisy and reverberant copies of the data is a
+standard way to gain robustness~\cite{ko2017augmentation}; we found no study of babble noise on stuttered speech. For evaluation, the
+bootstrap gives confidence intervals for WER~\cite{bisani2004bootstrap}, and resampling blocks of correlated utterances, such as those
+of one speaker, gives consistent variance estimates when utterances are correlated~\cite{liu2020blockwise}. With 9 test speakers, we resample
+speakers and then clips.
 
 \section{Data and evaluation}
-\textbf{Data.} The Kinyarwanda dataset~\cite{cdli_ky_data} has 14{,}739 recordings from 61 speakers (52 who stutter; 44 men; mostly
+\subsection{Data}
+The Kinyarwanda dataset~\cite{cdli_ky_data} has 14{,}739 recordings from 61 speakers (52 who stutter; 44 men; mostly
 aged 18 to 30), recorded indoors on a tablet from 200 read sentences (text prompts) and 100 pictures (free descriptions), and transcribed
 verbatim, with stutter repetitions written out. Table~\ref{tab:data} gives the splits; no speaker appears in more than one of train, dev
 and test, and the \texttt{extra} split was never used for training. 24\% of recordings stop at the app's 25-second limit.
@@ -92,14 +128,16 @@ test & 1{,}169 & 9 & 3 / 3 / 3 \\
 \vspace{-3mm}
 \end{table}
 
-\textbf{Metrics.} We report \emph{pooled} WER (all errors over all reference words), \emph{per-utterance} WER (per clip, capped at 1,
+\subsection{Metrics}
+We report \emph{pooled} WER (all errors over all reference words), \emph{per-utterance} WER (per clip, capped at 1,
 then averaged) and character error rate (CER). Kinyarwanda scores use CDLI's normaliser, which removes the elision apostrophe
 (\textit{n'abantu} $\rightarrow$ \textit{nabantu}) before Whisper's basic normaliser; 45\% of test references contain such an apostrophe.
 Decoding is greedy. A clip counts as a \emph{loop} when its output text compresses by more than 2.4; loops are re-decoded with repetition
 limits, and we also report the raw scores.
 
-\textbf{Uncertainty.} Clips from one speaker are correlated, so 95\% intervals come from a two-level bootstrap: resample the 9 test
-speakers, then clips within each~\cite{bisani2004bootstrap}. Absolute pooled WER carries about $\pm$6 points; differences between systems
+\subsection{Uncertainty}
+Clips from one speaker are correlated, so 95\% intervals come from a two-level bootstrap: resample the 9 test
+speakers, then clips within each~\cite{bisani2004bootstrap,liu2020blockwise}. Absolute pooled WER carries about $\pm$6 points; differences between systems
 under about 3 points cannot be confirmed. Repeating fine-tuning with three random seeds moved pooled WER by 0.4 (Conformer-CTC) to 1.4
 (w2v-BERT) points.
 
@@ -128,16 +166,20 @@ Whisper large-v3, English$^\dagger$ & 24 / 23.5 & 25 / 24.8 \\
 \end{table}
 
 \section{Models}
+\subsection{Fine-tuning}
 We fine-tune all weights of three pretrained Kinyarwanda models on the train split, choosing the checkpoint by dev WER (up to 10 epochs,
 early stopping with patience 3): w2v-BERT~2.0~\cite{chung2021w2vbert,seamless2023} with a CTC head (0.6B), and NVIDIA's Kinyarwanda
 Conformer-CTC and Conformer-Transducer~\cite{gulati2020conformer,graves2012transducer} (0.12B, NeMo~\cite{kuchaiev2019nemo}). With small
 batches, Conformer fine-tuning overwrote the batch-normalisation statistics and doubled dev WER within 16 steps; freezing them fixed this.
+
+\subsection{Language-model decoding}
 For language-model decoding we build 5-gram KenLM~\cite{heafield2011kenlm} models from Kinyarwanda Common Voice
 sentences~\cite{ardila2020commonvoice} (8.5M words) plus the train transcripts repeated 20 times, and decode with
 pyctcdecode~\cite{pyctcdecode} (beam 100). The language-model weight and word bonus are chosen on dev \emph{picture} clips only, because
 the read sentences also occur in the train transcripts.
 
-\textbf{CPU cost.} Conformer models are exported to a single ONNX graph from raw audio to log-probabilities, and their matrix
+\subsection{CPU cost}
+Conformer models are exported to a single ONNX graph from raw audio to log-probabilities, and their matrix
 multiplications quantised to 8 bits (509 to 196\,MB; WER change +0.0, interval $-1.2$ to $+1.2$ on 200 clips). Times are medians over
 10 recordings of about 15\,s on an Apple M1 Pro with 2 threads, a rough stand-in for a budget laptop.
 
@@ -158,6 +200,7 @@ System & Params & Pooled WER & CER & Per-utt.\ WER & CPU s \\
 \end{table*}
 
 \section{Results}
+\subsection{Small models against Whisper}
 Table~\ref{tab:main} gives the main results. Fine-tuning on stuttered speech matters more than model size or more typical speech: a
 Whisper large-v3 fine-tuned on 500 hours of typical Kinyarwanda is clearly worse than the CDLI model fine-tuned on stuttered speech
 (+8.1 per-utterance WER, interval +2.6 to +14.3). After fine-tuning, the 0.12B Conformer-CTC ties both w2v-BERT and CDLI Whisper large, and is
@@ -165,16 +208,20 @@ clearly better than CDLI Whisper small (paired differences for our first Conform
 against w2v-BERT; $-0.2$, $-3.7$ to $+4.7$ against Whisper large; $-7.9$, $-11.9$ to $-2.5$ against Whisper small), at about a
 twentieth of the CPU time of Whisper large, which runs slower than real time on two threads. \todo{recompute the paired differences for
 the 10-epoch run in Table~\ref{tab:main}}
+
+\subsection{Transducer and language model}
 The transducer is worse because it deletes words: 20.1\% of reference words against 9.0\% for CTC, with 11 empty outputs, consistent
 with emitting blanks through long pauses and blocks. The language model lowers pooled WER by 2 to 4 points at no measurable CPU cost; the
 best single system, w2v-BERT with the language model, reaches 34.8\% and is better than greedy decoding on all 9 speakers.
 
 \section{Noise robustness}
+\subsection{Method}
 The recordings are quiet, so we mix noise into 200 stratified test clips at 20, 10, 5 and 0\,dB signal-to-noise ratio: white noise,
 babble of four other test speakers, and DEMAND cafeteria and street recordings~\cite{thiemann2013demand}. For \emph{noise-augmented}
 fine-tuning, half of the training clips are replaced once by a noisy copy (white, babble of four other \emph{train} speakers, or DEMAND
 restaurant, bus, square and kitchen recordings, never the test environments) at an SNR drawn between 0 and 20\,dB.
 
+\subsection{Results}
 Figure~\ref{fig:noise} shows the result for the Conformer-CTC. Babble is the most damaging noise because the model also transcribes the
 background talkers (WER above 100\% at 0\,dB). Augmentation changes clean WER by +0.2 ($-1.7$ to $+2.2$), but improves babble at 10\,dB by
 $-23.1$ ($-47.9$ to $-10.0$), white at 0\,dB by $-6.2$ ($-10.0$ to $-3.1$) and cafeteria at 0\,dB by $-7.4$ ($-11.3$ to $-4.1$); traffic
@@ -209,15 +256,22 @@ noise barely matters for either model. The English FastConformer shows the same 
 \end{figure}
 
 \section{Phrase mode}
+\subsection{Method}
 Many everyday needs are covered by a known set of sentences. In \emph{phrase mode} the transcript, with stutter repetitions removed by a
-stoplist-aware rule, is matched to the closest sentence of a phrase bank by normalised edit distance~\cite{yee2023phrase}. With the bank of
+stoplist-aware rule, is matched to the closest sentence of a phrase bank by normalised edit distance. Unlike latent phrase
+matching~\cite{yee2023phrase}, which compares audio with recordings of each phrase, this needs no per-phrase recordings and works with
+any recogniser's text output.
+
+\subsection{Results}
+With the bank of
 read sentences from the train transcripts, on the 340 read-sentence test clips the fine-tuned models pick the right sentence first
 96.2\% (Conformer-CTC) and 96.8\% (w2v-BERT) of the time, and within the top five 99.1\% and 99.4\%, although their WER on these clips is
 33 to 37\%. Accepting only matches with similarity above 0.7 keeps 86 to 87\% of clips at 100\% accuracy. Severe speakers reach 93.5\%
 first-choice accuracy. These results hold for known read sentences only; open speech needs free transcription.
 
 \section{Analysis}
-\textbf{Where errors come from.} Spelling and word-spacing conventions in the transcripts (\textit{uyumunsi} against \textit{uyu munsi})
+\subsection{Where errors come from}
+Spelling and word-spacing conventions in the transcripts (\textit{uyumunsi} against \textit{uyu munsi})
 account for only about 2.5 WER points. Near-miss substitutions (one or two letters off) are the largest error type (9 to 11 points),
 followed by deletions (8 to 9) and unrelated words (8 to 10). About half of the deletions on read sentences are written stutter
 repetitions that the models leave out; removing repetitions from references and outputs lowers WER by about 1 point overall and 4 on
@@ -227,13 +281,15 @@ more than 50 times are wrong 20 to 24\% of the time, which we attribute to the s
 27 to 51\%. Clips cut at 25\,s score 38 to 40\% against 34 to 37\%. Every model from 0.12B to 1.55B parameters lands between 37 and 43\%,
 which points to the amount of stuttered training speech, not model capacity, as the limit.
 
-\textbf{What did not help.} Adding Kinyarwanda Wikipedia, news and other public text to the language model lowered out-of-vocabulary
+\subsection{What did not help}
+Adding Kinyarwanda Wikipedia, news and other public text to the language model lowered out-of-vocabulary
 test words only from 4.5\% to 3.9\% and changed WER by $-0.1$ ($-0.5$ to $+0.4$). Adapting the model to a test speaker's own extra
 recordings made WER worse on the two speakers tried (+1.1 to +2.3). Code-switching is too rare to study: English and French words are
 about 0.35\% of test words. Majority voting over three systems (ROVER~\cite{fiscus1997rover}) reaches 34.9\% ($-3.8$ against w2v-BERT
 alone) and a per-clip oracle 27.9 to 30.9\%, so the systems make partly different errors, but combination multiplies the run-time cost.
 
-\textbf{Rwandan English.} The same speakers' English is much easier (CDLI Whisper large 23.5\% pooled). Fine-tuned small models come
+\subsection{Rwandan English}
+The same speakers' English is much easier (CDLI Whisper large 23.5\% pooled). Fine-tuned small models come
 close: Whisper small 24.7\%, Parakeet-CTC~0.6B with a language model 24.2\% (tied with the baseline, +0.7, $-0.4$ to $+1.9$), and a
 115M FastConformer~\cite{rekesh2023fastconformer} 26.5\% when noise-trained, at 0.36\,s per clip on two threads.
 
