@@ -1,7 +1,7 @@
 # Beam search decoding of a NeMo CTC model with a KenLM word language model (pyctcdecode), and the dev-only search for its two weights.
 # The model gives log probabilities for every frame. Greedy decoding takes the best token per frame. The beam search also scores the
 # words with the language model: alpha is the weight of the language model, beta is a bonus per word (it stops the model from preferring
-# fewer words). Pick alpha and beta on dev clips only, then score the test clips once (see notebooks/molab_lm_decode.py).
+# fewer words). Pick alpha and beta on dev clips only, then score the test clips once (src/lm_decode_run.py).
 # The functions that need NeMo, pyctcdecode or KenLM import them inside the function, so the rest runs (and is tested) without them.
 import collections
 

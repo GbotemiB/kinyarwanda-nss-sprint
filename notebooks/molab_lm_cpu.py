@@ -33,7 +33,7 @@ def _(Path, os, tempfile):
     MODEL_HUB = "oluwagbotty/nemo-ctc-lr1e-4"        # the fine-tuned NeMo CTC model (best.nemo)
     LM_HUB = "oluwagbotty/kinyarwanda-ngram-lms"     # private: cv_5gram.bin, mix_5gram.bin; the benchmark rows go here under cpu/
     LM_NAMES = ["mix", "cv"]
-    ALPHA, BETA = "0.3", "0.0"                       # chosen on dev by notebooks/molab_lm_decode.py (first grid)
+    ALPHA, BETA = "0.3", "0.0"                       # chosen on dev by the first language model decoding run (src/lm_decode_run.py)
     TRAIN_WEIGHT = 20                                # as in molab_kenlm.py
     KENLM_COMMIT = "4cb443e60b7bf2c0ddf3c745378f76cb59e254e5"
     THREADS, CLIPS = ["10", "2"], "10"               # the same as the Mac benchmark
@@ -137,7 +137,7 @@ def _(WORK, metadata, repo_dir, sh, sys):
 @app.cell
 def _(KENLM_COMMIT, WORK, constraints, sh, sys):
     assert constraints.exists()
-    # KenLM's Python module (pyctcdecode loads the language model through it), built as in notebooks/molab_lm_decode.py.
+    # KenLM's Python module (pyctcdecode loads the language model through it), built as in scripts/molab/setup_env.py.
     _check = [sys.executable, "-c", "import kenlm; print('kenlm python module ok')"]
     try:
         sh(_check)

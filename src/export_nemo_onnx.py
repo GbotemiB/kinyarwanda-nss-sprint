@@ -2,7 +2,7 @@
 # onnxruntime (no NeMo, no torch, and no hand-written copy of NeMo's mel-spectrogram front end that might not match).
 # The exported graph is NeMo's preprocessor + encoder + decoder, the same path as model.forward() in eval mode (no SpecAugment).
 # It also writes labels.json (the decoder's token list, blank last), and checks the ONNX output against NeMo on real test clips:
-# the greedy text must match and the log probabilities must be close. Needs NeMo (Linux; see notebooks/molab_nemo_onnx.py).
+# the greedy text must match and the log probabilities must be close. Needs NeMo (Linux; the runner calls it for experiments with onnx: true).
 # Usage: python src/export_nemo_onnx.py --weights best.nemo --out runs/nemo-ctc-onnx [--check_clips 50] [--language en]
 import argparse
 import json

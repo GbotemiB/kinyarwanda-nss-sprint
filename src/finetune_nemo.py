@@ -1,5 +1,5 @@
 # Fine-tune the NeMo Conformer-CTC Kinyarwanda model (about 120M parameters) on the CDLI train split.
-# Needs the nemo_toolkit package, so run it on Colab or Linux (see notebooks/colab_nemo_ctc.ipynb), not on the Mac.
+# Needs the nemo_toolkit package, so run it on Linux (molab: scripts/molab/run_experiments.py; Kaggle: notebooks/kaggle_nemo_unattended.ipynb), not on the Mac.
 # Data: NeMo manifests from src/make_nemo_manifests.py (train.json and validation.json). The checkpoint is chosen on
 # validation WER. The test split is not touched here: score it afterwards with
 #   python src/zero_shot.py nemo-ctc-ft --split test --all      (and --split validation)

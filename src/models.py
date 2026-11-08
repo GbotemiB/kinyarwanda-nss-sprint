@@ -452,7 +452,7 @@ class HfWhisper:
 
     def transcribe(self, arrays):
         """Return the final texts. A clip that looks like a loop is decoded again with repeated
-        4-word sequences blocked (as in baseline_ky_nss.py). The plain text is kept in last_raw."""
+        4-word sequences blocked. The plain text is kept in last_raw."""
         texts, self.last_raw, self.last_fixed = [], [], []
         for a in arrays:  # one clip at a time
             feats, limit = self.features(a), self.token_limit(a)
@@ -487,7 +487,7 @@ def texts_from_nemo_output(out):
 
 class NemoCtc:
     """A NeMo Conformer-CTC model with BPE tokens. `repo` is a Hugging Face name or a local .nemo file.
-    Needs the nemo_toolkit package (Linux, see notebooks/colab_nemo_ctc.ipynb). Runs on the GPU if there is one."""
+    Needs the nemo_toolkit package (Linux; scripts/molab/setup_env.py installs it). Runs on the GPU if there is one."""
 
     MODEL_CLASS = "EncDecCTCModelBPE"  # the NeMo class that holds the model (NemoRnnt changes it)
 

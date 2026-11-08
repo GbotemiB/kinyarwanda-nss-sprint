@@ -128,7 +128,7 @@ def _(MODELS, NEMO_MODELS, WORK, metadata, repo_dir, sh, sys):
             pass
     constraints = WORK / "constraints.txt"
     constraints.write_text("\n".join(_pins) + "\n")
-    if NEMO_MODELS & set(MODELS):  # same install as notebooks/molab_nemo.py; numba-cuda[cu13] for the transducer (TDT) model
+    if NEMO_MODELS & set(MODELS):  # same install as scripts/molab/setup_env.py; numba-cuda[cu13] for the transducer (TDT) model
         sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "Cython", "packaging", "nemo_toolkit[asr]"])
         sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "numba-cuda[cu13]"])
     sh([sys.executable, "-m", "pip", "install", "-q", "-c", str(constraints), "transformers>=4.45", "datasets>=3.0", "accelerate",

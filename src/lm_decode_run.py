@@ -1,4 +1,4 @@
-# Language model decoding of a fine-tuned CTC model (NeMo, or w2v-BERT with --kind w2vbert) as one command (the steps of notebooks/molab_lm_decode.py, for any language), so it
+# Language model decoding of a fine-tuned CTC model (NeMo, or w2v-BERT with --kind w2vbert) as one command, for any language, so it
 # can run as a background job. For each KenLM model, alpha (language model weight) and beta (bonus per word) are chosen on DEV clips of one
 # prompt type only (picture prompts by default: the text-prompt sentences are in the train transcripts, so the mix model would look better
 # there for the wrong reason). The choice is saved, then the TEST clips are decoded once with it.

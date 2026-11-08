@@ -1,0 +1,22 @@
+{
+ "tune_on": "picture prompt",
+ "beam": 100,
+ "greedy_dev_tune_WER": 45.673505798394295,
+ "chosen": {
+  "cv": {
+   "alpha": 0.2,
+   "beta": -1.0,
+   "WER": 41.09
+  },
+  "mix": {
+   "alpha": 0.3,
+   "beta": -1.0,
+   "WER": 39.52
+  },
+  "big": {
+   "alpha": 0.3,
+   "beta": -1.0,
+   "WER": 39.49
+  }
+ }
+}

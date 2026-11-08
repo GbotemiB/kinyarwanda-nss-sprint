@@ -51,3 +51,8 @@ results/lm_decode_*/*.csv
 results/personalise/
 results/noise_ky/
 results/noise_en/
+
+# Local coding-agent tool files
+.agents/
+.claude/
+skills-lock.json
