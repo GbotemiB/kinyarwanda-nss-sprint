@@ -1,0 +1,112 @@
+phrase,meaning,topic,source
+Muraho.,Hello.,Basics,wikivoyage
+Amakuru ?,How are you?,Basics,wikivoyage
+"Ni meza, murakoze.","Fine, thank you.",Basics,wikivoyage
+Witwa nde?,What is your name?,Basics,wikivoyage
+Nishimiye guhura nawe.,Nice to meet you.,Basics,wikivoyage
+Ihangane.,Please.,Basics,wikivoyage
+Murakoze.,Thank you.,Basics,wikivoyage
+Muhawe ikaze.,You're welcome.,Basics,wikivoyage
+Yego.,Yes.,Basics,wikivoyage
+Oya.,No.,Basics,wikivoyage
+Nyihanganira.,Excuse me.,Basics,wikivoyage
+Mbabarira.,Excuse me. / I'm sorry.,Basics,wikivoyage
+Urabeho.,Goodbye,Basics,wikivoyage
+Uvuga icyongereza?,Do you speak English?,Basics,wikivoyage
+Haba hari umuntu uvuga icyongereza hano?,Is there someone here who speaks English?,Basics,wikivoyage
+Ubufasha !,Help!,Basics,wikivoyage
+Reba neza !,Look out!,Basics,wikivoyage
+Mwaramutse.,Good morning.,Basics,wikivoyage
+Mwiriwe.,Good evening.,Basics,wikivoyage
+Ijoro ryiza.,Good night.,Basics,wikivoyage
+Muramuke.,Good night,Basics,wikivoyage
+Ntago mbyumva.,I don't understand.,Basics,wikivoyage
+Ubwiherero buri he?,Where is the toilet?,Basics,wikivoyage
+Ndeka njyenyine.,Leave me alone.,Problems,wikivoyage
+Ntunkoreho !,Don't touch me!,Problems,wikivoyage
+Ndahamagara polisi.,I'll call the police.,Problems,wikivoyage
+Polisi !,Police!,Problems,wikivoyage
+Reka !,Stop! Thief!,Problems,wikivoyage
+Ndashaka ubufasha bwawe.,I need your help.,Problems,wikivoyage
+Birihutirwa.,It's an emergency.,Problems,wikivoyage
+Nabuze.,I'm lost.,Problems,wikivoyage
+Nabuze igikapu cyanjye.,I lost my bag.,Problems,wikivoyage
+Nabuze ikofi yanjye.,I lost my wallet.,Problems,wikivoyage
+Ndarwaye.,I'm sick.,Problems,wikivoyage
+Navunitse.,I've been injured.,Problems,wikivoyage
+Nkeneye muganga.,I need a doctor.,Problems,wikivoyage
+Nakoresha telefone yawe?,Can I use your phone?,Problems,wikivoyage
+Ni hehe iyi bisi yerekeza?,Where does this bus go?,Bus and train,wikivoyage
+Wanyereka ku ikarita?,Can you show me on the map?,Directions,wikivoyage
+umuhanda,street,Directions,wikivoyage
+Kata ibumoso.,Turn left.,Directions,wikivoyage
+Kata iburyo,Turn right.,Directions,wikivoyage
+ibumoso,left,Directions,wikivoyage
+iburyo,right,Directions,wikivoyage
+komeza imbere,straight ahead,Directions,wikivoyage
+mu ihuriro,intersection,Directions,wikivoyage
+amajyaruguru,north,Directions,wikivoyage
+amajyepfo,south,Directions,wikivoyage
+iburasirazuba,east,Directions,wikivoyage
+iburengerazuba,west,Directions,wikivoyage
+mu mpinga y'umusozi,uphill,Directions,wikivoyage
+mu manga y'umusozi,downhill,Directions,wikivoyage
+Taxi!,Taxi!,Taxi,wikivoyage
+"Ihangane, unjyaneyo.","Take me there, please.",Taxi,wikivoyage
+Mwakira amapoundi y'abongereza?,Do you accept British pounds?,Money,wikivoyage
+Mwakira amayero?,Do you accept euros?,Money,wikivoyage
+Mwakira ikarita ya banki?,Do you accept credit cards?,Money,wikivoyage
+Mwamvunjira amafaranga?,Can you change money for me?,Money,wikivoyage
+Ni hehe navunjisha amafaranga?,Where can I get money changed?,Money,wikivoyage
+Ivunjisha rihagaze gute?,What is the exchange rate?,Money,wikivoyage
+Ni hehe nabona icyuma cya banki?,Where is an automatic teller machine ?,Money,wikivoyage
+"Nareba kuri menu, Ihangane?","Can I look at the menu, please?",Eating,wikivoyage
+Nareba mu gikoni?,Can I look in the kitchen?,Eating,wikivoyage
+Ni uwuhe mwihariko wanyu?,Is there a house specialty?,Eating,wikivoyage
+Haba hari umwihariko w'inaha?,Is there a local specialty?,Eating,wikivoyage
+Ntago ndya inyama.,I'm a vegetarian.,Eating,wikivoyage
+Ntago ndya inyama y'ingurube.,I don't eat pork.,Eating,wikivoyage
+Ntago ndya inyama y'inka.,I don't eat beef.,Eating,wikivoyage
+"washyiramo duke, ihangane?","Can you make it ""lite"", please?",Eating,wikivoyage
+igiciro shingiro cy'ibiryo,fixed-price meal,Eating,wikivoyage
+ku ikarita,à la carte,Eating,wikivoyage
+ifunguro rya mu gitondo,breakfast,Eating,wikivoyage
+ifunguro rya saa sita,lunch,Eating,wikivoyage
+icyayi,tea,Eating,wikivoyage
+ifunguro rya nimugoroba,supper,Eating,wikivoyage
+Inkoko,chicken,Eating,wikivoyage
+inyama y'inka,beef,Eating,wikivoyage
+ifi,fish,Eating,wikivoyage
+inyama y'ingurube,ham,Eating,wikivoyage
+sosiso,sausage,Eating,wikivoyage
+forormage,cheese,Eating,wikivoyage
+amagi,eggs,Eating,wikivoyage
+salade,salad,Eating,wikivoyage
+imboga zitoshye,vegetables,Eating,wikivoyage
+imbuto zitoshye,fruit,Eating,wikivoyage
+umugati,bread,Eating,wikivoyage
+umuceri,rice,Eating,wikivoyage
+ibishyimbo,beans,Eating,wikivoyage
+ikawa,coffee,Eating,wikivoyage
+umutobe,juice,Eating,wikivoyage
+amazi,water,Eating,wikivoyage
+byeri,beer,Eating,wikivoyage
+Umunyu,salt,Eating,wikivoyage
+urusenda rw'umukara,black pepper,Eating,wikivoyage
+folomage,butter,Eating,wikivoyage
+"Nyihanganira, umuseriveri?","Excuse me, waiter?",Eating,wikivoyage
+Narangije,I'm finished.,Eating,wikivoyage
+byari biryoshye,It was delicious.,Eating,wikivoyage
+Ihangane usukure amasahani,Please clear the plates.,Eating,wikivoyage
+mwaba muyifite mu bipimo byanjye?,Do you have this in my size?,Shopping,wikivoyage
+igura angahe?,How much is this?,Shopping,wikivoyage
+Irahenze cyane.,That's too expensive.,Shopping,wikivoyage
+gihenze,expensive,Shopping,wikivoyage
+gihendutse,cheap,Shopping,wikivoyage
+Ntago nabasha kukishyura.,I can't afford it.,Shopping,wikivoyage
+Ntago nyishaka.,I don't want it.,Shopping,wikivoyage
+uri kumbeshya.,You're cheating me.,Shopping,wikivoyage
+Ntago nyuzwe,I'm not interested.,Shopping,wikivoyage
+"yego, ndayifata.","OK, I'll take it.",Shopping,wikivoyage
+nabona igikapu?,Can I have a bag?,Shopping,wikivoyage
+mwaba mwohereza mu mahanga?,Do you ship ?,Shopping,wikivoyage
