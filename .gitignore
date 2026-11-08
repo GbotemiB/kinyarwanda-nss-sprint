@@ -56,3 +56,13 @@ results/noise_en/
 .agents/
 .claude/
 skills-lock.json
+
+# LaTeX build files of the paper draft
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/*.pdf

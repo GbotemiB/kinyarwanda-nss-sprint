@@ -1,0 +1,11 @@
+label,file,group,params,clips,WER,WER_low,WER_high,CER,CER_low,CER_high,utt_WER,utt_WER_low,utt_WER_high,loops,cpu_s_2_threads
+"Whisper large-v3, CDLI fine-tuned",whisper-ky-cdli,baseline,1.55B,1169,39.9,34.2,46.2,13.7,10.5,17.1,38.4,33.1,44.2,17,17.643
+"Whisper small, CDLI fine-tuned",whisper-small-cdli,baseline,0.24B,1169,47.6,41.1,55.2,17.5,13.5,22.2,45.2,39.7,51.7,17,2.865
+"Whisper large-v3, typical Kinyarwanda",whisper-ky-leophill,zero-shot,1.55B,1169,43.6,37.4,50.7,15.3,12.6,18.3,46.5,40.2,52.9,29,
+w2v-BERT 2.0 Kinyarwanda,w2vbert-ky,zero-shot,0.6B,1169,46.4,38.4,57.3,14.6,11.2,18.8,51.2,40.2,63.5,0,8.909
+w2v-BERT 2.0,w2vbert-ky-ft-3ep,fine-tuned,0.6B,1169,38.7,33.4,45.2,11.7,9.0,14.8,40.6,34.6,46.8,0,8.909
+Conformer-Transducer (RNN-T),nemo-rnnt-lr1e-4,fine-tuned,0.12B,1169,42.5,37.3,49.0,22.7,18.2,28.5,42.6,36.7,48.9,0,
+Conformer-CTC,nemo-ctc-ky-ft-10ep,fine-tuned,0.12B,1169,38.6,34.0,44.0,12.6,10.0,15.6,39.3,34.6,44.4,0,0.814
+"Conformer-CTC, noise-augmented",nemo-ctc-ky-ft-10ep-noise,fine-tuned,0.12B,1169,38.5,34.0,43.8,12.6,10.0,15.3,39.8,34.8,44.9,0,0.814
+Conformer-CTC + 5-gram LM,nemo-ctc-ky-ft-10ep-lm-mix,fine-tuned + LM,0.12B,1169,36.4,32.5,41.0,14.2,11.2,17.5,36.4,32.4,41.2,0,0.814
+w2v-BERT 2.0 + 5-gram LM,w2vbert-ky-ft-3ep-lm-mix,fine-tuned + LM,0.6B,1169,34.8,30.2,39.8,11.5,8.9,14.4,35.3,30.4,40.8,0,8.909

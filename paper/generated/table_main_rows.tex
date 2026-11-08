@@ -1,0 +1,14 @@
+\multicolumn{6}{l}{\textit{baseline}} \\
+\quad Whisper large-v3, CDLI fine-tuned & 1.55B & 39.9 {\scriptsize [34.2, 46.2]} & 13.7 & 38.4 & 17.6 \\
+\quad Whisper small, CDLI fine-tuned & 0.24B & 47.6 {\scriptsize [41.1, 55.2]} & 17.5 & 45.2 & 2.9 \\
+\multicolumn{6}{l}{\textit{zero-shot}} \\
+\quad Whisper large-v3, typical Kinyarwanda & 1.55B & 43.6 {\scriptsize [37.4, 50.7]} & 15.3 & 46.5 & -- \\
+\quad w2v-BERT 2.0 Kinyarwanda & 0.6B & 46.4 {\scriptsize [38.4, 57.3]} & 14.6 & 51.2 & 8.9 \\
+\multicolumn{6}{l}{\textit{fine-tuned}} \\
+\quad w2v-BERT 2.0 & 0.6B & 38.7 {\scriptsize [33.4, 45.2]} & 11.7 & 40.6 & 8.9 \\
+\quad Conformer-Transducer (RNN-T) & 0.12B & 42.5 {\scriptsize [37.3, 49.0]} & 22.7 & 42.6 & -- \\
+\quad Conformer-CTC & 0.12B & 38.6 {\scriptsize [34.0, 44.0]} & 12.6 & 39.3 & 0.8 \\
+\quad Conformer-CTC, noise-augmented & 0.12B & 38.5 {\scriptsize [34.0, 43.8]} & 12.6 & 39.8 & 0.8 \\
+\multicolumn{6}{l}{\textit{fine-tuned + LM}} \\
+\quad Conformer-CTC + 5-gram LM & 0.12B & 36.4 {\scriptsize [32.5, 41.0]} & 14.2 & 36.4 & 0.8 \\
+\quad w2v-BERT 2.0 + 5-gram LM & 0.6B & 34.8 {\scriptsize [30.2, 39.8]} & 11.5 & 35.3 & 8.9 \\
