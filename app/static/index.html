@@ -29,9 +29,11 @@
   .big:disabled { opacity: 0.6; cursor: wait; }
   .hint { color: var(--muted); text-align: center; margin: 10px 0 18px; min-height: 1.4em; }
   .cards { display: grid; gap: 12px; }
-  .card { text-align: left; padding: 18px; border: 2px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); font-size: 1.25em; cursor: pointer; }
-  .card small { display: block; color: var(--muted); font-size: 0.7em; margin-top: 4px; }
-  .card:hover, .card:focus { border-color: var(--accent); outline: none; }
+  .card { display: flex; gap: 8px; align-items: stretch; border: 2px solid var(--line); border-radius: 16px; background: var(--card); }
+  .card:hover, .card:focus-within { border-color: var(--accent); }
+  .card .pick { flex: 1; text-align: left; padding: 18px; border: none; background: none; color: var(--ink); font-size: 1.25em; cursor: pointer; }
+  .card .pick small { display: block; color: var(--muted); font-size: 0.7em; margin-top: 4px; }
+  .card .hear { margin: 10px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--soft); color: var(--ink); font-size: 0.95em; cursor: pointer; }
   .chosen { padding: 24px; border-radius: 20px; background: var(--soft); text-align: center; }
   .chosen .phrase { font-size: 2.2em; font-weight: 700; margin: 0; }
   .chosen .meaning { color: var(--muted); margin: 6px 0 16px; }
@@ -103,6 +105,7 @@
     <label class="setting check"><input type="checkbox" id="set-fluent"><span>Free speech: hide repeated words by default</span></label>
   </section>
 </main>
+<p class="hint" id="voice-note" role="status"></p>
 <footer>Prototype for testing. Audio is not saved. Everyday phrases: Wikivoyage Kinyarwanda phrasebook (CC BY-SA).</footer>
 
 <script>
@@ -116,6 +119,8 @@ function saveSettings() { try { localStorage.setItem("speak-settings", JSON.stri
 const settings = loadSettings();
 let serverVoice = { ky: true, en: false };
 fetch("/api/config").then(r => r.json()).then(c => { serverVoice = c.server_voice; }).catch(() => {});
+// English uses the browser's voices, which some browsers load late: ask once so they are ready.
+if ("speechSynthesis" in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
 
 const $ = id => document.getElementById(id);
 function applySettings() {
@@ -216,14 +221,25 @@ async function recognise(wav, k) {
 }
 
 // ---------- speaking: the server voice for Kinyarwanda, the browser's voice for English ----------
-async function speak(text) {
+// Only on a tap. The button shows that something is happening (the first use can take a while), and a note appears if nothing can play.
+function voiceNote(text) { $("voice-note").textContent = text; if (text) setTimeout(() => { $("voice-note").textContent = ""; }, 6000); }
+async function speak(text, button) {
   if (!text) return;
-  if (serverVoice[settings.language]) {
-    const r = await fetch(`/api/speak?language=${settings.language}`, { method: "POST", body: text });
-    if (r.ok) { new Audio(URL.createObjectURL(await r.blob())).play(); return; }
-  }
-  if ("speechSynthesis" in window) {
-    const u = new SpeechSynthesisUtterance(text); u.lang = settings.language === "ky" ? "rw" : "en-GB"; speechSynthesis.speak(u);
+  const label = button ? button.textContent : "";
+  if (button) { button.disabled = true; button.textContent = "Preparing voice…"; }
+  try {
+    if (serverVoice[settings.language]) {
+      const r = await fetch(`/api/speak?language=${settings.language}`, { method: "POST", body: text });
+      if (r.ok) { const audio = new Audio(URL.createObjectURL(await r.blob())); await audio.play(); return; }
+    }
+    if ("speechSynthesis" in window && speechSynthesis.getVoices().length) {
+      const u = new SpeechSynthesisUtterance(text); u.lang = settings.language === "ky" ? "rw" : "en-GB"; speechSynthesis.speak(u); return;
+    }
+    voiceNote("The voice could not play here. The text is on the screen.");
+  } catch (e) {
+    voiceNote("The voice could not play here. The text is on the screen.");
+  } finally {
+    if (button) { button.disabled = false; button.textContent = label; }
   }
 }
 
@@ -235,11 +251,19 @@ recordButton($("phrase-rec"), $("phrase-hint"), async wav => {
   if (!good.length) { $("phrase-hint").textContent = "Not sure which phrase that was. Try again, or use Free speech."; return; }
   $("phrase-hint").textContent = "Which one did you mean?";
   for (const p of good) {
-    const b = document.createElement("button"); b.className = "card";
+    const card = document.createElement("div"); card.className = "card";
+    const b = document.createElement("button"); b.className = "pick";
     b.textContent = p.phrase;
     if (p.meaning) { const m = document.createElement("small"); m.textContent = p.meaning; b.appendChild(m); }
     b.addEventListener("click", () => choose(p));
-    cards.appendChild(b);
+    card.appendChild(b);
+    if (settings.voice) {
+      const h = document.createElement("button"); h.className = "hear"; h.textContent = "Hear it";
+      h.setAttribute("aria-label", `Hear: ${p.phrase}`);
+      h.addEventListener("click", () => speak(p.phrase, h));
+      card.appendChild(h);
+    }
+    cards.appendChild(card);
   }
 });
 function choose(p) {
@@ -247,7 +271,7 @@ function choose(p) {
   $("chosen-text").textContent = p.phrase; $("chosen-meaning").textContent = p.meaning || "";
   $("phrase-chosen").hidden = false;
 }
-$("chosen-speak").addEventListener("click", () => speak($("chosen-text").textContent));
+$("chosen-speak").addEventListener("click", e => speak($("chosen-text").textContent, e.currentTarget));
 $("chosen-again").addEventListener("click", () => { $("phrase-chosen").hidden = true; $("phrase-hint").textContent = "Take your time. Tap again when you are done."; });
 
 // ---------- free mode ----------
@@ -283,7 +307,7 @@ $("free-edit-btn").addEventListener("click", () => {
   if (ed.hidden) { ed.value = $("free-text").textContent.trim(); ed.hidden = false; $("free-text").hidden = true; ed.focus(); $("free-edit-btn").textContent = "Done"; }
   else { $("free-text").textContent = ed.value; ed.hidden = true; $("free-text").hidden = false; $("free-edit-btn").textContent = "Edit"; }
 });
-$("free-speak").addEventListener("click", () => speak($("free-edit").hidden ? $("free-text").textContent.trim() : $("free-edit").value.trim()));
+$("free-speak").addEventListener("click", e => speak($("free-edit").hidden ? $("free-text").textContent.trim() : $("free-edit").value.trim(), e.currentTarget));
 </script>
 </body>
 </html>

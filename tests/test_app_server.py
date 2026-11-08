@@ -26,6 +26,9 @@ class FakeSpeaker:
     def available(self, language):
         return language == "ky"
 
+    def ready(self, language):
+        return False
+
     def wav(self, text, language):
         return b"RIFFfake"
 
@@ -46,6 +49,7 @@ def test_config_lists_languages_groups_and_voices():
     cfg = client.get("/api/config").json()
     assert set(cfg["languages"]) == {"ky", "en"} and cfg["groups"] == ["everyday", "cdli"]
     assert cfg["server_voice"] == {"ky": True, "en": False} and cfg["models"]["ky"] == "m-ky"
+    assert cfg["voice_ready"] == {"ky": False, "en": False}
 
 
 def test_recognise_reads_the_wav_and_passes_the_settings():
@@ -69,3 +73,31 @@ def test_speak_uses_the_server_voice_for_kinyarwanda_only():
     assert r.status_code == 200 and r.headers["content-type"] == "audio/wav" and r.content == b"RIFFfake"
     assert client.post("/api/speak?language=en", content=b"Thank you").status_code == 404
     assert client.post("/api/speak?language=ky", content=b"  ").status_code == 400
+
+
+def test_speaker_loads_each_voice_once_even_from_several_threads(monkeypatch):
+    import threading
+    import types
+
+    loads = []
+
+    class FakeVits:
+        @staticmethod
+        def from_pretrained(name):
+            loads.append(name)
+            return "model"
+
+    class FakeTok:
+        @staticmethod
+        def from_pretrained(name):
+            return "tokenizer"
+
+    monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(VitsModel=FakeVits, AutoTokenizer=FakeTok))
+    sp = server.Speaker()
+    assert not sp.ready("ky")
+    threads = [threading.Thread(target=sp.load, args=("ky",)) for _ in range(5)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert loads == ["facebook/mms-tts-kin"] and sp.ready("ky")

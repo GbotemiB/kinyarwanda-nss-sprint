@@ -6,6 +6,7 @@
 #        then open http://localhost:8000 (the microphone works on localhost without HTTPS)
 import argparse
 import io
+import threading
 from pathlib import Path
 
 import soundfile as sf
@@ -24,18 +25,31 @@ class Speaker:
     """Text-to-speech, one model per language, loaded on first use."""
 
     def __init__(self):
-        self._voices = {}
+        self._voices, self._lock = {}, threading.Lock()
 
     def available(self, language):
         return language in TTS_MODELS
 
-    def wav(self, text, language):
-        import torch
+    def ready(self, language):
+        return language in self._voices
+
+    def load(self, language):
+        """Load the voice once (the first load downloads it, about a minute). Safe to call from several threads."""
         from transformers import AutoTokenizer, VitsModel
 
-        if language not in self._voices:
-            self._voices[language] = (VitsModel.from_pretrained(TTS_MODELS[language]), AutoTokenizer.from_pretrained(TTS_MODELS[language]))
-        model, tokenizer = self._voices[language]
+        with self._lock:
+            if language not in self._voices:
+                self._voices[language] = (VitsModel.from_pretrained(TTS_MODELS[language]), AutoTokenizer.from_pretrained(TTS_MODELS[language]))
+        return self._voices[language]
+
+    def warm_up(self):
+        """Load every server voice in a background thread, so the first "Speak it" does not wait for the download."""
+        threading.Thread(target=lambda: [self.load(lang) for lang in TTS_MODELS], daemon=True).start()
+
+    def wav(self, text, language):
+        import torch
+
+        model, tokenizer = self.load(language)
         with torch.no_grad():
             audio = model(**tokenizer(text, return_tensors="pt")).waveform[0].numpy()
         buf = io.BytesIO()
@@ -59,6 +73,7 @@ def create_app(recogniser=None, speaker=None):
     @app.get("/api/config")
     def config_info():
         return {"languages": LANGUAGES, "groups": list(GROUPS), "server_voice": {lang: speaker.available(lang) for lang in LANGUAGES},
+                "voice_ready": {lang: speaker.ready(lang) for lang in LANGUAGES},
                 "models": recogniser.model_names}
 
     @app.post("/api/recognise")
@@ -98,5 +113,7 @@ if __name__ == "__main__":
     ap.add_argument("--ky_model", default=engine.DEFAULT_MODELS["ky"])
     ap.add_argument("--en_model", default=engine.DEFAULT_MODELS["en"])
     a = ap.parse_args()
-    app = create_app(engine.Engine({"ky": a.ky_model, "en": a.en_model}, a.threads))
+    voices = Speaker()
+    voices.warm_up()
+    app = create_app(engine.Engine({"ky": a.ky_model, "en": a.en_model}, a.threads), voices)
     uvicorn.run(app, host="127.0.0.1", port=a.port)  # localhost only: the laptop is the device
