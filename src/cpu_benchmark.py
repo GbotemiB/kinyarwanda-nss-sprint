@@ -19,14 +19,15 @@ from make_sample import sample_dir
 from smoke_models import peak_rss_gb, run_clips
 
 OUT_CSV = config.RESULTS_DIR / "cpu_benchmark.csv"
-COLUMNS = ["model", "threads", "clips", "audio_s", "load_s", "model_mb", "median_s_per_clip", "mean_s_per_clip",
-           "real_time_factor", "peak_rss_gb", "cpu"]
+COLUMNS = ["model", "threads", "clips", "audio_s", "load_s", "model_mb", "median_s_per_clip", "mean_s_per_clip", "max_s_per_clip",
+           "real_time_factor", "peak_rss_gb", "cpu"]  # max: the slowest clip (a Whisper loop can take many times the median)
 
 
 def summarise(seconds, audio_seconds):
-    """Median and mean seconds per clip, and the real-time factor (decode time / audio time, below 1 is faster than real time)."""
+    """Median, mean and slowest seconds per clip, and the real-time factor (decode time / audio time, below 1 is faster than real time)."""
     return {"median_s_per_clip": round(statistics.median(seconds), 3),
             "mean_s_per_clip": round(statistics.mean(seconds), 3),
+            "max_s_per_clip": round(max(seconds), 3),
             "real_time_factor": round(sum(seconds) / sum(audio_seconds), 3)}
 
 
@@ -45,7 +46,9 @@ def model_size_mb(model):
 
 
 def append_row(path, row):
-    pd.DataFrame([row], columns=COLUMNS).to_csv(path, mode="a", header=not path.exists(), index=False)
+    """Add a row to the CSV. The file is rewritten, so rows written before a column was added keep their values (empty new column)."""
+    old = pd.read_csv(path) if path.exists() else pd.DataFrame(columns=COLUMNS)
+    pd.concat([old, pd.DataFrame([row])], ignore_index=True).reindex(columns=COLUMNS).to_csv(path, index=False)
 
 
 def run_one(name, threads, n_clips, weights=None, label=None, language="ky"):

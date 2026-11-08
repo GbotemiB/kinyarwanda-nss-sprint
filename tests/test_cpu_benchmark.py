@@ -95,3 +95,18 @@ def test_run_one_reads_the_sample_clips_of_the_language(monkeypatch, tmp_path):
     monkeypatch.setattr(cb, "OUT_CSV", tmp_path / "out.csv")
     cb.run_one("whisper-tiny-en", 1, 1, language="en")
     assert asked == ["en"] and pd.read_csv(tmp_path / "out.csv")["clips"].iloc[0] == 1
+
+
+def test_summarise_reports_the_slowest_clip():
+    assert cb.summarise([1.0, 9.0, 2.0], [10.0, 10.0, 10.0])["max_s_per_clip"] == 9.0
+
+
+def test_append_row_keeps_old_rows_when_a_column_was_added(tmp_path):
+    path = tmp_path / "b.csv"
+    old_columns = [c for c in cb.COLUMNS if c != "max_s_per_clip"]
+    import pandas as pd
+    pd.DataFrame([{c: 1 for c in old_columns} | {"model": "old"}], columns=old_columns).to_csv(path, index=False)
+    cb.append_row(path, {c: 2 for c in cb.COLUMNS} | {"model": "new"})
+    df = pd.read_csv(path)
+    assert list(df.columns) == cb.COLUMNS and list(df["model"]) == ["old", "new"]
+    assert df.loc[0, "median_s_per_clip"] == 1 and pd.isna(df.loc[0, "max_s_per_clip"]) and df.loc[1, "max_s_per_clip"] == 2
