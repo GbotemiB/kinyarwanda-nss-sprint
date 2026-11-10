@@ -259,3 +259,12 @@ def test_free_private_checkpoint_deletes_the_resume_checkpoint_then_squashes():
     no_ckpt = FakeApi(private=True, files=["best/model.safetensors"])
     rx.free_private_checkpoint(no_ckpt, "u/a")
     assert no_ckpt.calls == [("squash",)]
+
+
+def test_learning_curve_runs_train_on_a_speaker_subset_manifest(tmp_path):
+    exps = _by_name()
+    for name, pct in (("nemo-ctc-ky-ft-10ep-frac25", 25), ("nemo-ctc-ky-ft-10ep-frac50", 50)):
+        cmd = rx.train_command(exps[name], tmp_path, "u")
+        assert cmd[cmd.index("--manifests") + 1] == str(tmp_path / f"nemo_ky_frac{pct}")
+    assert exps["nemo-ctc-ky-ft-10ep"]["train_fraction"] == 1.0
+    assert rx.manifest_dir(tmp_path, "ky") == tmp_path / "nemo_ky" and rx.manifest_dir(tmp_path, "ky", noisy=True) == tmp_path / "nemo_ky_noisy"

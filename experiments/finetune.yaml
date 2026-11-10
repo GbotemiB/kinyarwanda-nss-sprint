@@ -8,7 +8,8 @@
 # base (start model), score_as (registry model whose loader scores the weights), args (extra script arguments),
 # lm (KenLM decoding after scoring, CTC only), onnx (ONNX export after scoring, CTC only), seed (default 42),
 # noise_aug (NeMo only: train on src/make_noisy_manifest.py's copy, half of the train clips mixed with noise at 0 to 20 dB),
-# noise_eval (run src/noise_eval.py on the fine-tuned weights after scoring).
+# noise_eval (run src/noise_eval.py on the fine-tuned weights after scoring),
+# train_fraction (NeMo only: train on that share of the train speakers, src/subset_manifest.py; learning curve).
 
 defaults:
   epochs: 10
@@ -50,3 +51,8 @@ experiments:
      noise_aug: true, noise_eval: true}
   - {name: fastconformer-ctc-en-ft-10ep-noise, language: en, kind: nemo_ctc, score_as: fastconformer-ctc-en-ft,
      base: nvidia/stt_en_fastconformer_ctc_large, noise_aug: true, noise_eval: true}
+  # --- Learning curve (paper review, 9 Nov 2026): Conformer-CTC on 25% and 50% of the train speakers; 100% is nemo-ctc-ky-ft-10ep.
+  - {name: nemo-ctc-ky-ft-10ep-frac25, language: ky, kind: nemo_ctc, score_as: nemo-ctc-ft, base: nvidia/stt_rw_conformer_ctc_large,
+     train_fraction: 0.25}
+  - {name: nemo-ctc-ky-ft-10ep-frac50, language: ky, kind: nemo_ctc, score_as: nemo-ctc-ft, base: nvidia/stt_rw_conformer_ctc_large,
+     train_fraction: 0.5}

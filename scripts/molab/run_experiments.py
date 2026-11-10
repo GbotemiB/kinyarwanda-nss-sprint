@@ -43,12 +43,15 @@ def load_experiments(path):
     cfg = yaml.safe_load(Path(path).read_text())
     defaults, out, seen = cfg["defaults"], [], set()
     for e in cfg["experiments"]:
-        exp = {"seed": 42, "lm": False, "onnx": False, "noise_aug": False, "noise_eval": False, "args": [], **e}
+        exp = {"seed": 42, "lm": False, "onnx": False, "noise_aug": False, "noise_eval": False, "train_fraction": 1.0, "args": [], **e}
         assert exp["kind"] in KINDS, f"{exp['name']}: unknown kind {exp['kind']}"
         assert exp["language"] in ("ky", "en"), f"{exp['name']}: language must be ky or en"
         assert exp["name"] not in seen, f"{exp['name']} is listed twice"
         assert not ((exp["lm"] or exp["onnx"]) and exp["kind"] != "nemo_ctc"), f"{exp['name']}: lm and onnx are for CTC NeMo models only"
         assert not (exp["noise_aug"] and not exp["kind"].startswith("nemo")), f"{exp['name']}: noise_aug is for NeMo models only"
+        assert 0 < exp["train_fraction"] <= 1, f"{exp['name']}: train_fraction must be in (0, 1]"
+        assert exp["train_fraction"] == 1 or (exp["kind"].startswith("nemo") and not exp["noise_aug"]), \
+            f"{exp['name']}: train_fraction is for NeMo models without noise_aug"
         assert exp["kind"] != "w2vbert" or exp["base"] == W2VBERT_BASE, f"{exp['name']}: finetune_w2vbert.py always starts from {W2VBERT_BASE}"
         assert exp["kind"] != "w2vbert" or exp["language"] == "ky", f"{exp['name']}: finetune_w2vbert.py is Kinyarwanda only"
         seen.add(exp["name"])
@@ -58,9 +61,12 @@ def load_experiments(path):
     return out
 
 
-def manifest_dir(work, language, noisy=False):
-    """NeMo manifests of a language; noisy=True: the noise-augmented copy of the train manifest (src/make_noisy_manifest.py)."""
-    return Path(work) / f"nemo_{language}" if not noisy else Path(work) / f"nemo_{language}_noisy"
+def manifest_dir(work, language, noisy=False, fraction=1.0):
+    """NeMo manifests of a language; noisy=True: the noise-augmented copy of the train manifest (src/make_noisy_manifest.py);
+    fraction < 1: a copy with that share of the train speakers (src/subset_manifest.py, learning curve)."""
+    if noisy:
+        return Path(work) / f"nemo_{language}_noisy"
+    return Path(work) / f"nemo_{language}" if fraction == 1 else Path(work) / f"nemo_{language}_frac{round(fraction * 100)}"
 
 
 def weights_path(exp, runs_dir):
@@ -74,7 +80,7 @@ def train_command(exp, work, hub_user, quick=False):
     name = exp["name"] + ("-check" if quick else "")
     common = ["--run_name", name, "--seed", str(exp["seed"]), "--patience", str(exp["patience"])]
     if exp["kind"].startswith("nemo"):
-        cmd = ["src/finetune_nemo.py", *common, "--pretrained", exp["base"], "--manifests", str(manifest_dir(work, exp["language"], exp["noise_aug"])),
+        cmd = ["src/finetune_nemo.py", *common, "--pretrained", exp["base"], "--manifests", str(manifest_dir(work, exp["language"], exp["noise_aug"], exp["train_fraction"])),
                "--model_type", "rnnt" if exp["kind"] == "nemo_rnnt" else "ctc", "--epochs", str(exp["epochs"]), "--no-progress_bar"]
         extra = ["--max_steps", "10", "--epochs", "1", "--skip_baseline", "--val_check_steps", "10"] if quick else ["--wandb"]
     elif exp["kind"] == "whisper":
@@ -333,6 +339,12 @@ def run_experiment(exp, runner, api, runs_dir, results_dir):
         if not runner.sh(f"noisy manifests {lang}", [sys.executable, "src/make_noisy_manifest.py", "--manifests", str(manifest_dir(runner.work, lang)),
                                                      "--out", str(manifest_dir(runner.work, lang, noisy=True))]):
             return ["noisy manifests"]
+    fraction = exp["train_fraction"]
+    if fraction < 1 and not (manifest_dir(runner.work, lang, fraction=fraction) / "train.json").exists():
+        if not runner.sh(f"subset manifests {lang} {fraction}", [sys.executable, "src/subset_manifest.py", "--manifests",
+                         str(manifest_dir(runner.work, lang)), "--out", str(manifest_dir(runner.work, lang, fraction=fraction)),
+                         "--fraction", str(fraction)]):
+            return ["subset manifests"]
     private = not is_public(exp)
     if not runner.dry_run:
         prepare_repo(api, f"{user}/{name}", private)  # before training, so checkpoint pushes land in a repo with the right visibility
