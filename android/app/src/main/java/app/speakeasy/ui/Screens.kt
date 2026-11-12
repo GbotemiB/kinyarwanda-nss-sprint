@@ -92,7 +92,7 @@ fun PhraseScreen(vm: MainViewModel, onTap: () -> Unit) {
                     }
                     Spacer(Modifier.height(22.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (vm.canSpeak()) PrimaryButton("Speak it", { vm.speak(chosen.phrase) })
+                        if (vm.canSpeak()) PrimaryButton(if (vm.voiceBusy) "Preparing voice…" else "Speak it", { vm.speak(chosen.phrase) })
                         QuietButton("Say another", { vm.sayAnother() })
                     }
                 }
@@ -112,7 +112,7 @@ fun PhraseScreen(vm: MainViewModel, onTap: () -> Unit) {
                                     Text(m.phrase.phrase, style = MaterialTheme.typography.titleLarge)
                                     if (m.phrase.meaning.isNotEmpty()) Text(m.phrase.meaning, color = p.muted, style = MaterialTheme.typography.bodyMedium)
                                 }
-                                if (vm.canSpeak()) QuietButton("Hear it", { vm.speak(m.phrase.phrase) }, Modifier.padding(start = 8.dp))
+                                if (vm.canSpeak()) QuietButton(if (vm.voiceBusy) "Preparing…" else "Hear it", { vm.speak(m.phrase.phrase) }, Modifier.padding(start = 8.dp))
                             }
                         }
                     }
@@ -173,7 +173,7 @@ fun FreeScreen(vm: MainViewModel, onTap: () -> Unit) {
             Hint("Lighter words are ones the app is less sure of.")
             val text = if (editing) draft.trim() else plain
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (vm.canSpeak()) PrimaryButton("Speak it", { vm.speak(text) }, Modifier.weight(1f))
+                if (vm.canSpeak()) PrimaryButton(if (vm.voiceBusy) "Preparing voice…" else "Speak it", { vm.speak(text) }, Modifier.weight(1f))
                 QuietButton(if (editing) "Done" else "Edit", {
                     if (editing) editing = false else { draft = plain; editing = true }
                 }, Modifier.weight(1f))

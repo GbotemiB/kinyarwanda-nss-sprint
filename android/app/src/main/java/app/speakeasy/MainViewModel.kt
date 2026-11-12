@@ -127,7 +127,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun sayAnother() { chosen = null; phraseResult = null }
 
     fun canSpeak(): Boolean { voiceTick; return settings.voice && speaker.canSpeak(settings.language) }
-    fun speak(text: String) { if (text.isNotBlank()) speaker.speak(text, settings.language) }
+    var voiceBusy by mutableStateOf(false); private set
+
+    fun speak(text: String) {
+        if (text.isBlank() || voiceBusy) return
+        speaker.speak(text, settings.language) { voiceBusy = it }
+    }
 
     override fun onCleared() {
         recorder?.stop()
