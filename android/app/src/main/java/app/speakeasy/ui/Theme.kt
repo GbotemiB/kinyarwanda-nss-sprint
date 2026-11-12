@@ -2,6 +2,7 @@ package app.speakeasy.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -64,6 +65,7 @@ fun SpeakEasyTheme(textScale: Float, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     CompositionLocalProvider(
         LocalPalette provides p,
+        LocalContentColor provides p.ink,  // text without its own colour (outside a Surface) would otherwise stay black in dark mode
         LocalDensity provides Density(density.density, density.fontScale * textScale),
     ) {
         MaterialTheme(

@@ -109,6 +109,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val engine = loadModel(language)
                 val list = phraseLists.getOrPut(language) { store.phrases(language) }
                 val result = withContext(Dispatchers.Default) { engine.recognise(audio, list, if (mode == Mode.PHRASE) 3 else 1) }
+                // Timing only, never the words: lets a tester read the real speed with adb logcat -s SpeakEasy
+                android.util.Log.i("SpeakEasy", "$language ${mode.name}: ${"%.1f".format(result.seconds)} s of audio, ${result.decodeMillis} ms to recognise, ${result.words.size} words")
                 when (mode) {
                     Mode.PHRASE -> { phraseResult = result; chosen = null }
                     Mode.FREE -> { freeResult = result; showEvery = !settings.hideRepeats }
