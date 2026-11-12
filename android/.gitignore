@@ -1,0 +1,14 @@
+# Model weights (about 380 MB) are downloaded by tools/fetch_models.py, never committed.
+models/
+build/
+.gradle/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+.idea/
+captures/
+.cxx/
+tools/reference/
+tools/shots/
