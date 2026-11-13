@@ -1,0 +1,35 @@
+model,denoiser,condition,clips,WER,WER_denoised,WER_change,WER_change_low,WER_change_high,CER,CER_denoised
+nemo-ky-10ep-noise-int8,deepfilter,clean,200,37.3,41.3,4.0,1.4,8.8,11.6,14.2
+nemo-ky-10ep-noise-int8,deepfilter,white 20,200,39.4,43.4,4.0,1.8,7.5,12.7,14.8
+nemo-ky-10ep-noise-int8,deepfilter,white 10,200,43.2,51.8,8.6,4.2,14.5,14.5,20.7
+nemo-ky-10ep-noise-int8,deepfilter,white 5,200,47.6,62.4,14.8,10.2,20.2,16.8,29.2
+nemo-ky-10ep-noise-int8,deepfilter,white 0,200,56.6,75.7,19.1,14.1,24.6,22.5,42.8
+nemo-ky-10ep-noise-int8,deepfilter,babble 20,200,38.5,45.0,6.5,2.3,13.5,12.2,16.9
+nemo-ky-10ep-noise-int8,deepfilter,babble 10,200,42.6,55.3,12.6,6.9,20.2,14.1,27.0
+nemo-ky-10ep-noise-int8,deepfilter,babble 5,200,50.3,71.0,20.7,15.2,26.6,21.5,42.6
+nemo-ky-10ep-noise-int8,deepfilter,babble 0,200,79.8,90.0,10.1,-6.9,20.1,48.1,65.0
+nemo-ky-10ep-noise-int8,deepfilter,cafeteria 20,200,39.2,45.0,5.8,1.8,11.7,12.4,16.6
+nemo-ky-10ep-noise-int8,deepfilter,cafeteria 10,200,41.1,51.4,10.2,6.1,16.3,13.1,21.3
+nemo-ky-10ep-noise-int8,deepfilter,cafeteria 5,200,44.3,59.4,15.1,9.9,22.2,15.0,29.5
+nemo-ky-10ep-noise-int8,deepfilter,cafeteria 0,200,53.5,71.8,18.3,13.8,24.0,21.1,42.0
+nemo-ky-10ep-noise-int8,deepfilter,traffic 20,200,38.9,42.3,3.4,0.6,7.0,12.3,14.9
+nemo-ky-10ep-noise-int8,deepfilter,traffic 10,200,40.2,43.6,3.4,0.7,6.9,12.8,15.9
+nemo-ky-10ep-noise-int8,deepfilter,traffic 5,200,41.4,46.0,4.6,2.3,7.6,13.3,17.3
+nemo-ky-10ep-noise-int8,deepfilter,traffic 0,200,44.1,51.6,7.5,3.9,11.9,14.9,21.0
+nemo-ky-10ep-int8,deepfilter,clean,200,37.2,42.1,4.8,2.0,9.8,11.6,14.5
+nemo-ky-10ep-int8,deepfilter,white 20,200,39.0,43.6,4.6,2.3,7.6,12.8,15.2
+nemo-ky-10ep-int8,deepfilter,white 10,200,45.0,53.6,8.6,4.7,13.9,16.1,22.9
+nemo-ky-10ep-int8,deepfilter,white 5,200,53.3,63.7,10.4,6.2,14.6,21.1,32.1
+nemo-ky-10ep-int8,deepfilter,white 0,200,62.2,75.8,13.5,9.0,17.7,29.3,45.5
+nemo-ky-10ep-int8,deepfilter,babble 20,200,40.4,46.5,6.1,2.7,10.3,13.9,18.3
+nemo-ky-10ep-int8,deepfilter,babble 10,200,64.2,58.9,-5.3,-23.0,5.5,35.4,30.9
+nemo-ky-10ep-int8,deepfilter,babble 5,200,91.2,77.2,-14.1,-45.9,4.6,60.4,47.9
+nemo-ky-10ep-int8,deepfilter,babble 0,200,119.5,96.5,-22.9,-54.3,-6.0,88.5,69.1
+nemo-ky-10ep-int8,deepfilter,cafeteria 20,200,38.5,45.4,6.9,3.4,12.8,12.2,17.6
+nemo-ky-10ep-int8,deepfilter,cafeteria 10,200,40.3,52.1,11.8,7.4,18.5,13.9,23.7
+nemo-ky-10ep-int8,deepfilter,cafeteria 5,200,46.8,61.3,14.5,9.7,21.0,17.7,32.6
+nemo-ky-10ep-int8,deepfilter,cafeteria 0,200,60.6,74.2,13.5,9.4,18.1,27.6,46.0
+nemo-ky-10ep-int8,deepfilter,traffic 20,200,38.1,42.5,4.5,2.3,7.9,12.1,15.3
+nemo-ky-10ep-int8,deepfilter,traffic 10,200,39.3,43.8,4.5,2.3,7.1,12.8,16.5
+nemo-ky-10ep-int8,deepfilter,traffic 5,200,41.3,47.1,5.8,3.1,9.0,13.6,18.5
+nemo-ky-10ep-int8,deepfilter,traffic 0,200,44.7,52.8,8.1,5.1,11.4,16.1,23.1
