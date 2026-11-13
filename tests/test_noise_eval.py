@@ -65,3 +65,29 @@ def test_conditions_start_with_clean_then_every_noise_at_every_snr():
 def test_demand_names_map_to_existing_environments():
     assert ne.DEMAND == {"cafeteria": "PCAFETER", "traffic": "STRAFFIC"}
     assert "{env}" in ne.DEMAND_URL
+
+
+def test_denoise_none_returns_the_clips_unchanged():
+    clips = [np.ones(100, dtype=np.float32)]
+    assert ne.denoise(clips, "none") is clips
+
+
+def test_noisereduce_keeps_length_and_lowers_white_noise():
+    rng = np.random.default_rng(0)
+    t = np.arange(32000) / ne.SR
+    tone = (0.3 * np.sin(2 * np.pi * 440 * t) * (t > 1)).astype(np.float32)  # 1 s of noise only, then tone + noise
+    noisy = tone + 0.05 * rng.standard_normal(len(t)).astype(np.float32)
+    out = ne.denoise([noisy], "noisereduce")[0]
+    assert out.shape == noisy.shape and out.dtype == np.float32
+    assert ne.power(out[:16000]) < 0.2 * ne.power(noisy[:16000])  # the noise-only part is much quieter
+
+
+def test_fit_length_cuts_or_pads():
+    assert ne.fit_length(np.ones(10), 7).shape == (7,)
+    padded = ne.fit_length(np.ones(5), 8)
+    assert padded.shape == (8,) and padded[5:].sum() == 0
+
+
+def test_deepfilter_needs_the_program():
+    with pytest.raises(AssertionError):
+        ne.denoise([np.zeros(10, dtype=np.float32)], "deepfilter", deepfilter_bin="/no/such/program")

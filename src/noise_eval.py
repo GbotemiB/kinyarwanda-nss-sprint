@@ -6,11 +6,16 @@
 # Per-clip results hold transcripts: results/noise_<language>/ is git-ignored. The summary table results/noise_<language>_summary.csv is not.
 # Resumable: conditions and clips already in the per-clip CSV are skipped.
 # Usage: pixi run python src/noise_eval.py <registry model> --language en [--n 200] [--snrs 20 10 5 0] [--noises white babble cafeteria traffic]
-#        [--weights PATH --label NAME] [--threads 8] [--device cpu|cuda]
+#        [--weights PATH --label NAME] [--threads 8] [--device cpu|cuda] [--denoise none|noisereduce|deepfilter [--deepfilter_bin PATH]]
+# --denoise cleans every clip (clean and noisy) before recognition, to compare with and without audio cleaning. noisereduce: spectral
+# gating (Sainburg, MIT licence), non-stationary mode. deepfilter: DeepFilterNet3 (Schroeter et al., MIT/Apache) through its command-line
+# program (release binary, the Python package needs numpy<2), which works at 48 kHz, so clips are resampled 16 -> 48 -> 16 kHz.
+# Results get the label <model>+<denoiser> unless --label is given.
 # The device changes speed only, not what is measured: run every condition of one model on one device (the GPU can give slightly
 # different text than the CPU).
 import argparse
 import subprocess
+import tempfile
 import time
 import zipfile
 import zlib
@@ -19,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import soundfile as sf
+from scipy.signal import resample_poly
 
 import config
 import data
@@ -124,6 +130,42 @@ def load_sample(language, n):
     return pool
 
 
+DENOISERS = ["none", "noisereduce", "deepfilter"]
+DF_SR = 48000
+
+
+def denoise(clips, method, deepfilter_bin=None):
+    """Cleaned copies of a list of 16 kHz clips. "none" returns them unchanged. Output has the input length, float32."""
+    if method == "none":
+        return clips
+    if method == "noisereduce":
+        import noisereduce
+        return [noisereduce.reduce_noise(y=x, sr=SR, stationary=False).astype(np.float32) for x in clips]
+    if method == "deepfilter":
+        assert deepfilter_bin and Path(deepfilter_bin).exists(), "deepfilter needs --deepfilter_bin (the DeepFilterNet release program)"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "out").mkdir()
+            names = [f"c{i:05d}.wav" for i in range(len(clips))]
+            for name, x in zip(names, clips):
+                sf.write(tmp / name, resample_poly(x, DF_SR // SR, 1).astype(np.float32), DF_SR, subtype="FLOAT")
+            # one call for all clips, so the model loads once; -D removes the model's delay so the output lines up with the input
+            subprocess.run([str(deepfilter_bin), "-D", "-o", str(tmp / "out"), *[str(tmp / n) for n in names]], check=True,
+                           capture_output=True)
+            out = []
+            for name, x in zip(names, clips):
+                y, sr = sf.read(tmp / "out" / name, dtype="float32")
+                assert sr == DF_SR, f"deep-filter wrote {sr} Hz"
+                out.append(fit_length(resample_poly(y, 1, DF_SR // SR).astype(np.float32), len(x)))
+            return out
+    raise ValueError(f"unknown denoiser {method}")
+
+
+def fit_length(x, n):
+    """Cut or zero-pad x to n samples (resampling can change the length by a few samples)."""
+    return x[:n] if len(x) >= n else np.pad(x, (0, n - len(x)))
+
+
 def conditions(noises, snrs):
     """("clean", None) first, then every noise at every SNR."""
     return [("clean", None)] + [(kind, snr) for kind in noises for snr in snrs]
@@ -141,8 +183,8 @@ def summarise(df, language, label):
     return pd.DataFrame(rows)
 
 
-def run(name, language, n, snrs, noises, threads, weights=None, label=None, device="cpu"):
-    label = label or name
+def run(name, language, n, snrs, noises, threads, weights=None, label=None, device="cpu", denoiser="none", deepfilter_bin=None):
+    label = label or (name if denoiser == "none" else f"{name}+{denoiser}")
     out = config.RESULTS_DIR / f"noise_{language}" / f"{label}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     done = pd.read_csv(out, keep_default_na=False) if out.exists() else pd.DataFrame(columns=COLUMNS)
@@ -155,8 +197,12 @@ def run(name, language, n, snrs, noises, threads, weights=None, label=None, devi
         todo = [(m, a) for m, a in pool if (kind, str(snr if snr is not None else ""), m["audio_id"]) not in done_keys]
         t0 = time.time()
         rows = []
-        for meta, audio in todo:
-            x = audio if kind == "clean" else mix_at_snr(audio, make_noise(kind, meta, len(audio), pool, recordings), snr)
+        mixed = [audio if kind == "clean" else mix_at_snr(audio, make_noise(kind, meta, len(audio), pool, recordings), snr)
+                 for meta, audio in todo]
+        t_dn = time.time()
+        mixed = denoise(mixed, denoiser, deepfilter_bin) if mixed else mixed
+        dn_s = time.time() - t_dn
+        for (meta, audio), x in zip(todo, mixed):
             t = time.time()
             pred = model.transcribe([x])[0]
             raw = getattr(model, "last_raw", [pred])[0]
@@ -167,7 +213,7 @@ def run(name, language, n, snrs, noises, threads, weights=None, label=None, devi
                          "snr": "" if snr is None else snr})
         if rows:
             pd.DataFrame(rows, columns=COLUMNS).to_csv(out, mode="a", header=not out.exists(), index=False)
-        print(f"{label} {kind} {snr}: {len(rows)} clips in {time.time() - t0:.0f} s", flush=True)
+        print(f"{label} {kind} {snr}: {len(rows)} clips in {time.time() - t0:.0f} s (denoising {dn_s:.0f} s)", flush=True)
     df = pd.read_csv(out, keep_default_na=False)
     df["snr"] = df["snr"].replace("", np.nan)
     summary = summarise(df, language, label)
@@ -190,7 +236,10 @@ if __name__ == "__main__":
     ap.add_argument("--weights", default=None)
     ap.add_argument("--device", default="cpu", help="cpu (default) or cuda; ONNX models always run on the CPU")
     ap.add_argument("--label", default=None)
+    ap.add_argument("--denoise", choices=DENOISERS, default="none", help="clean the audio before recognition")
+    ap.add_argument("--deepfilter_bin", default=None, help="path to the DeepFilterNet deep-filter program (for --denoise deepfilter)")
     a = ap.parse_args()
     if a.weights and not a.label:
         ap.error("--weights needs --label, so the results do not mix with the registry model's")
-    run(a.model, a.language, a.n, [int(s) if float(s).is_integer() else s for s in a.snrs], a.noises, a.threads, a.weights, a.label, a.device)
+    run(a.model, a.language, a.n, [int(s) if float(s).is_integer() else s for s in a.snrs], a.noises, a.threads, a.weights, a.label, a.device, a.denoise,
+        a.deepfilter_bin)

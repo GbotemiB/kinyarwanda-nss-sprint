@@ -22,6 +22,7 @@ wandb = ">=0.31.0, <0.32"
 onnx = ">=1.23.2, <2"
 fastapi = ">=0.162.2, <0.163"
 uvicorn = ">=0.54.0, <0.55"
+noisereduce = ">=3.0.3, <4"
 
 [tasks]
 test = "pytest tests"

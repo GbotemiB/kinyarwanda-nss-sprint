@@ -43,13 +43,11 @@ Measures per session, computed on the phone from the audio and the recognised te
 
 Each measure must be checked against the therapists' own judgement before anyone relies on it.
 
-### Stage C: data collection (opt-in)
-Why: the learning curve showed about 3 WER points gained per doubling of stuttered training speech, still not flattening. New data is the most direct way to improve the model.
-- The person (or the therapist) corrects the transcript after a recording. The corrected text is the training label.
-- Each recording stores: audio, corrected transcript, prompt type (read sentence or free speech), and only the metadata the person agrees to (age range, gender, therapist-given severity if any). No name or phone number in the data.
-- Stored encrypted on the phone and uploaded only to a server the project controls, only after consent for that recording.
-- Needed first: a consent form and an ethics approval (CMU-Africa review board, and the Rwanda National Ethics Committee for research with people), compliance with Rwanda's personal data protection law (Law No. 058/2021), and a plan for who can access the data. Consent must cover what the data is used for (model training, research) and allow withdrawal.
-- The CDLI data cannot be used commercially, so data collected this way could also become the base for a licensed product, if the consent allows it.
+### Stage C: data collection (future feature)
+A feature to build later, not part of the first versions. Why it matters: the learning curve showed about 3 WER points gained per doubling of stuttered training speech, still not flattening, so new data is the most direct way to improve the model.
+- Simple version: a "Help improve the app" switch, off by default. After a recording the person (or the therapist) can correct the transcript, and the corrected text becomes the training label.
+- Keep only the audio, the corrected text and the prompt type. No name, phone number or other personal details.
+- Before any real collection: a consent screen and an ethics approval for research with people (Rwanda's personal data protection law, Law No. 058/2021, also applies). Until then the switch can save recordings on the phone only, for the person's own use.
 
 ### Stage D: severity research (not in the app until it is validated)
 Idea: a model that estimates a severity level from a recording, to help a therapist see changes.
@@ -66,13 +64,13 @@ Idea: a model that estimates a severity level from a recording, to help a therap
 | 2 | Recording and phrase mode | One person completes 10 phrases |
 | 3 | Free mode and settings | |
 | 4 | Therapist view (on the phone only, no upload) | A therapist reviews the measures on their own sessions |
-| 5 | Data collection with consent and upload | Ethics approval in place first |
+| 5 | Data collection (future feature) | Ethics approval in place before any upload |
 | 6 | Severity research on the CDLI data (offline experiment) | Speaker-level cross-validation results with intervals |
 
 ## 6. Open questions
 
 1. Kotlin with onnxruntime-android, or a cross-platform framework (Flutter, React Native)? Kotlin is the simplest for on-device audio and ONNX.
 2. The lowest phone the app must run on (RAM, Android version). 196 MB of weights plus about 1 GB peak RAM on a laptop; to be measured on phones.
-3. Who hosts the collected data, and under which agreement.
+3. Licence: the app and models are free and non-commercial (the CDLI data cannot be used commercially, and the project will not try).
 4. Which therapists will check the measures, and how many.
 5. Read-aloud voice: recorded human voice or a TTS model with a suitable licence.
