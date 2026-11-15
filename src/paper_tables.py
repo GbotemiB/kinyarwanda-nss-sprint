@@ -157,7 +157,7 @@ def latex_pairs(pairs):
                      for _, r in pairs.iterrows()) + "\n"
 
 
-# CPU table: (label, runtime and precision, cpu_benchmark.csv model name, weights file size). Apple M1 Pro, the same 10 Kinyarwanda clips.
+# CPU table: (label, runtime and precision, benchmark model name, weights file size). Apple M1 Pro, the same 10 Kinyarwanda clips.
 CPU_ROWS = [
     ("Whisper large-v3, CDLI", "PyTorch fp32", "whisper-ky-cdli", "6.2 GB"),
     ("Whisper large-v3, CDLI", "CTranslate2 int8", "whisper-ky-cdli-ct2-int8", "1.5 GB"),  # faster-whisper; timed with a scratch script, speed only
@@ -170,10 +170,16 @@ CPU_ROWS = [
 
 
 def cpu_table():
-    b = pd.read_csv(config.RESULTS_DIR / "cpu_benchmark.csv")
+    """Each row from the unified benchmark of 15 Nov 2026 (cpu_benchmark_mac.csv, all models in one session) when it has the model,
+    else from the earlier single-model runs (cpu_benchmark.csv); those rows get a dagger (separate run, same Mac and clips)."""
+    unified = pd.read_csv(config.RESULTS_DIR / "cpu_benchmark_mac.csv")
+    earlier = pd.read_csv(config.RESULTS_DIR / "cpu_benchmark.csv")
     rows = []
     for label, runtime, name, size in CPU_ROWS:
-        sel = b[b["model"] == name]
+        sel = unified[unified["model"] == name]
+        if sel.empty:
+            sel = earlier[earlier["model"] == name]
+            label = label + "$^\\dagger$"
         if sel.empty:
             continue
         two, ten = sel[sel["threads"] == 2].iloc[-1], sel[sel["threads"] == 10].iloc[-1]
