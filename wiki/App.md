@@ -1,6 +1,7 @@
-# App
+# Laptop app
 
-A laptop prototype for the testing day (21 November 2026). An Android app with the same models is the next step.
+The first prototype: a local Python server and one page, kept as the fallback for the testing day (21 November 2026).
+The installable, offline version that runs on phones is the [web app](Web-App.md); it has the same screens and the same models.
 
 ## Run it
 
@@ -9,7 +10,8 @@ pixi run python app/server.py        # then open http://localhost:8000 in Chrome
 ```
 
 The server listens on localhost only and works offline once the models and voice are downloaded. Options: `--ky_model`, `--en_model`
-(registry names), `--threads`, `--port`.
+(registry names), `--threads`, `--port`, `--host` (default `127.0.0.1`). On a machine without the private CDLI phrase files
+(`data/phrases/`), the server offers only the everyday phrases.
 
 ## Design rules (from people who stutter)
 
@@ -24,7 +26,7 @@ The server listens on localhost only and works offline once the models and voice
 - **Phrases:** say a phrase; up to 3 closest phrases appear as large cards with their meaning and a **Hear it** button. Choosing one shows
   it in large text with **Speak it**. If nothing is close enough (default 45% similarity), the page suggests trying again or free speech.
 - **Free speech:** the transcript with repetitions removed (or every word), unsure words lighter, **Edit**, **Speak it**.
-- **Settings:** language, start screen, phrase lists, match threshold, text size, read aloud, hide repeated words.
+- **Settings:** language, start screen (Free speech by default, as in the web app), phrase lists, match threshold, text size, read aloud, hide repeated words.
 
 ## How it works
 

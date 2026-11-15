@@ -60,12 +60,15 @@ Per-clip files go to `results/zero_shot*/` (git-ignored); summary rows to `resul
 | Language model decoding | `src/lm_decode_run.py --language ky --weights <best.nemo or folder> [--kind w2vbert] --base <run> --lm name=bin --corpus name=txt` |
 | Noise | `src/noise_eval.py <model> --language ky [--weights <path> --label <name>] [--device cuda]` |
 | Noisy training data | `src/make_noisy_manifest.py --manifests <dir> --out <dir>` |
-| CPU speed | `src/cpu_benchmark.py <model> --threads 10 2 [--language en]` |
+| CPU speed | `src/cpu_benchmark.py <model> --threads 10 2 [--language en]`; every app model in one go: `caffeinate -i bash scripts/cpu_benchmark_all.sh` |
 | ONNX export and int8 | `src/export_nemo_onnx.py --weights best.nemo --out <dir>`, `src/quantize_onnx.py <repo> [--upload]` |
 | Code-switching | `src/code_switch.py --csvs <csv> ...` |
-| Phrase lists | `src/build_phrases.py` |
+| Phrase lists | `src/build_phrases.py` (laptop app), `web/build_phrases.py` (web app) |
+| Web app | `cd web && npm ci && npm run build`, then `python serve.py --isolate --root dist`; see [Web app](Web-App.md) |
 
 ## Private resources
 
-Per-clip results: `oluwagbotty/zero-shot-results` (private). Language models with train n-grams (`mix`, `big`): `oluwagbotty/kinyarwanda-ngram-lms`,
+Per-clip results: `oluwagbotty/zero-shot-results` (private). Scripts that read per-clip CSVs (`phrase_match`, `rover`, `error_analysis`,
+`fluent_wer`, `variant_wer`, `compare_runs`, `lm_decode_run`) fetch a missing file from there by themselves (`src/results_store.py`);
+`scripts/sync_results_to_hub.py` lists local per-clip files the repo lacks and uploads them with `--upload` (it refuses a public repo). Language models with train n-grams (`mix`, `big`): `oluwagbotty/kinyarwanda-ngram-lms`,
 `oluwagbotty/english-ngram-lms` (private). Training curves: wandb project `kinyarwanda-nss-sprint` (numbers only).

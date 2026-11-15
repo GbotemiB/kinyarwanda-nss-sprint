@@ -2,29 +2,53 @@
 
 The project's hard constraint is low cost: small models, CPU inference, offline use.
 
-## CPU speed and memory (`src/cpu_benchmark.py`)
+## CPU speed, memory and the usability trade-off (`scripts/cpu_benchmark_all.sh`, `src/usability_table.py`)
 
-Apple M1 Pro, the same 10 sample clips per language (about 15 s each), each thread count in a fresh process. The 2-thread rows stand in
-for a budget laptop and are probably optimistic. RTF (real-time factor) is decode time / audio time; below 1 is faster than real time.
+One machine and one method for every row (15 November 2026): Apple M1 Pro, the same 10 sample clips per language (about 15 s each),
+10, 4 and 2 threads, each in a fresh process after an untimed warm-up run. Background CPU load was measured before every row (5 to 28%,
+recorded in `results/cpu_benchmark_mac.csv`); the 2-thread times match earlier quiet measurements, so the load did not distort them.
+Accuracy is the full test set of the model each export comes from (int8 differs by at most about half a WER point, see below);
+Kinyarwanda WER and CER are CDLI-style, English plain. Phrase top-1: right read sentence first, 340 text-prompt test clips (Kinyarwanda only).
+RTF (real-time factor) is decode time / audio time; below 1 is faster than real time. Table: `results/analysis/usability_tradeoffs.csv`.
 
-| Model | Weights | s per clip, 10 / 2 threads | RTF, 2 threads | Peak RAM | Test WER |
-|---|---|---|---|---|---|
-| NeMo CTC ONNX (Kinyarwanda) | 0.51 GB | 0.43 / 0.81 | 0.061 | 1.6 GB | 39.7 greedy, 36.3 with LM |
-| FastConformer ONNX (English) | 0.49 GB | 0.35 / 0.36 | 0.023 | 1.1 GB | 28.3 (26.5 noise-trained) |
-| Parakeet-CTC ONNX (English) | 2.48 GB | 0.85 / 1.64 | 0.102 | 3.1 GB | 27.0, 24.2 with LM |
-| Whisper small (CDLI, Kinyarwanda) | 0.97 GB | 1.6 / 2.9 | 0.19 | 1.8 GB | 47.6 |
-| Whisper small, Ugandan-start fine-tune (English) | 0.97 GB | 1.46 / 2.83 | 0.22 | 1.8 GB | 24.7 |
-| w2v-BERT int8, saved file | 0.8 GB | 5.0 / 8.9 | 0.69 | 2.2 to 3.0 GB | 38.7, 34.8 with LM |
-| w2v-BERT fp32 | 2.3 GB | 6.7 / 8.9 | 0.65 | 3.4 GB | 38.7 |
-| Omnilingual 300M int8 (zero-shot) | 0.37 GB | 2.2 / 2.2 | 0.17 | 1.2 GB | not comparable |
-| CDLI Whisper large, Kinyarwanda | 6.2 GB | 8.9 / 17.6 (slowest clip 27.1) | **1.23** | 7.2 GB | 39.9 |
-| CDLI Whisper large, English | 6.2 GB | 8.4 / 17.1 (slowest clip 25.1) | **1.20** | 7.1 GB | 23.5 |
-
-- CDLI Whisper large is slower than real time on 2 threads; a loop would add up to 444 decoding steps more.
-- At 2 threads NeMo ONNX is about 22 times faster than CDLI large for the same accuracy, with about a quarter of the memory.
-- CTC time grows with clip length; Whisper pads every clip to 30 s.
+| Language | Model | Size (MB) | WER / CER | Phrase top-1 | s per clip, 2 / 4 / 10 threads | RTF, 2 threads | Slowest clip, 2 threads (s) | Peak RAM (GB) |
+|---|---|---|---|---|---|---|---|---|
+| ky | Conformer-CTC, noise-trained, int8 (app) | 196 | 38.5 / 12.6 | 96.2 | 0.56 / 0.31 / 0.27 | 0.041 | 1.1 | 1.4 |
+| ky | Conformer-CTC, noise-trained, fp32 ONNX | 509 | 38.5 / 12.6 | 96.2 | 0.82 / 0.46 / 0.40 | 0.060 | 1.6 | 1.6 |
+| ky | Conformer-CTC, clean-trained, int8 | 196 | 38.6 / 12.6 | 96.2 | 0.53 / 0.32 / 0.33 | 0.039 | 1.1 | 1.3 |
+| ky | Conformer-CTC, clean-trained, fp32 ONNX | 509 | 38.6 / 12.6 | 96.2 | 0.83 / 0.46 / 0.37 | 0.060 | 1.6 | 1.6 |
+| ky | w2v-BERT 2.0 fine-tuned, int8 (PyTorch) | 812 | 38.7 / 11.7 | 96.8 | 7.10 / 4.79 / 4.73 | 0.537 | 14.6 | 3.1 |
+| ky | CDLI Whisper small (loops fixed) | 967 | 47.6 / 17.5 |  | 2.73 / 1.58 / 1.33 | 0.180 | 2.9 | 2.0 |
+| ky | CDLI Whisper large, baseline (loops fixed) | 6170 | 39.9 / 13.7 |  | 16.67 / 9.30 / 7.73 | 1.099 | 17.4 | 8.0 |
+| en | FastConformer-CTC, noise-trained, int8 (app) | 184 | 26.5 / 17.2 |  | 0.19 / 0.12 / 0.15 | 0.012 | 0.3 | 0.8 |
+| en | FastConformer-CTC, noise-trained, fp32 ONNX | 486 | 26.5 / 17.2 |  | 0.35 / 0.20 / 0.22 | 0.022 | 0.5 | 1.1 |
+| en | FastConformer-CTC, clean-trained, int8 | 184 | 26.6 / 17.0 |  | 0.19 / 0.12 / 0.14 | 0.012 | 0.3 | 0.8 |
+| en | FastConformer-CTC, clean-trained, fp32 ONNX | 486 | 26.6 / 17.0 |  | 0.35 / 0.20 / 0.19 | 0.022 | 0.5 | 1.1 |
+| en | Parakeet-CTC 0.6B fine-tuned, fp32 ONNX | 2480 | 27.0 / 17.5 |  | 1.53 / 0.80 / 0.58 | 0.096 | 2.3 | 3.1 |
+| en | Whisper small, Ugandan-start fine-tune | 967 | 24.7 / 16.3 |  | 2.67 / 1.58 / 1.24 | 0.172 | 2.7 | 2.0 |
+| en | CDLI Whisper large, baseline | 6170 | 23.5 / 15.7 |  | 16.14 / 8.97 / 6.86 | 1.040 | 16.4 | 8.1 |
+- **The app models are the cheapest by far.** At 2 threads the Kinyarwanda int8 model is about 30 times faster than CDLI Whisper large
+  (0.56 against 16.67 s per clip), at 3% of its size (196 MB against 6.2 GB) and 1.4 GB against 8 GB of memory, for the same accuracy
+  (38.5 against 39.9 WER, inside the 3-point noise floor). English: 0.19 against 16.14 s, for 3 more WER points.
+- **CDLI Whisper large is slower than real time on 2 threads** (RTF 1.10 and 1.04), and a repetition loop would add more.
+- int8 is 1.5 to 1.8 times faster than fp32 ONNX at 2 threads with the same accuracy.
+- w2v-BERT matches the app model on accuracy (and is 1.5 points better with a language model) but is 13 times slower at 2 threads.
+- CTC time grows with clip length; Whisper pads every clip to 30 s, so its time hardly depends on the clip.
 - The KenLM beam search adds no measurable time (molab: NeMo 0.86 s greedy against 0.74 to 0.68 s with the LM at 2 threads, within noise).
-- Not yet unified: a few rows were measured on molab's server CPU (Intel Xeon, Emerald Rapids). Phone speed is not measured yet.
+- In the phone browser the Kinyarwanda app model runs at RTF 0.13 (Android, Chrome, 4 threads; [Web app](Web-App.md)).
+
+### Which model for which use and device
+
+| Use | Phone (web app) | Budget laptop (2 threads) | Faster laptop (10 threads) |
+|---|---|---|---|
+| Phrase mode, Kinyarwanda | App int8 model: 96% top-1, RTF 0.13 | App int8 model: 0.56 s per clip | App int8 model (w2v-BERT is no better in phrase mode: 96.8% top-1, 13 to 17 times slower) |
+| Free speech, Kinyarwanda | App int8 model: 38.5 WER | App int8 model; w2v-BERT + language model is 3.7 points better (34.8) but takes 7.1 s per clip | w2v-BERT + language model for the best text (4.7 s per clip), or the app model for speed |
+| Free speech, English | App int8 model: 26.5 WER | App int8 model: 0.19 s per clip; Whisper small fine-tune is 1.8 points better at 14 times the time and can loop | Parakeet + language model (24.2, 0.6 s per clip) or Whisper small fine-tune (24.7, 1.2 s per clip) |
+| Never | Whisper large (6.2 GB, 8 GB RAM) | Whisper large: slower than real time | Whisper large: no accuracy gain over the small models in Kinyarwanda |
+
+The 2-thread Mac rows are a stand-in for a budget laptop and are probably optimistic; a real low-cost laptop or an x86 machine
+(Windows laptop through WSL2) has not been measured. Earlier single-model CPU numbers (5 to 9 November, partly on molab) are in
+CLAUDE.md section 15; this table replaces them for comparisons.
 
 ## ONNX export (`src/export_nemo_onnx.py`)
 
