@@ -13,6 +13,10 @@
 6. **Choose checkpoints by dev WER, not dev loss** (Whisper's dev loss rises while WER falls), and do not stop Whisper runs early on a bad
    first evaluation (its dev WER starts above 100% because of loops).
 7. **Noise training is cheap and pays off;** more language model text did not.
+8. **Do not clean the audio first.** Both denoisers tried (noisereduce, DeepFilterNet3) made WER worse, also on clean speech; training
+   with noise is the better fix ([Noise](Noise.md)).
+9. **More stuttered speech is the clearest lever.** The learning curve gains about 3 WER points per doubling of training speakers and has
+   not flattened ([Kinyarwanda results](Kinyarwanda-Results.md)).
 
 ## Gotchas
 
@@ -39,7 +43,8 @@
 
 **Evaluation**
 - About ±6 points on any absolute WER; differences under about 3 points are ties; severity groups have 3 speakers each.
-- CPU times come from an Apple M1 Pro (and a few from a server CPU): optimistic for budget devices. Phone speed is not measured.
+- CPU times come from one Apple M1 Pro run for all models: optimistic for budget devices. The phone figure (real-time factor 0.13) comes
+  from one Android phone in the browser and a few recordings, not the full benchmark clip set.
 
 **Models**
 - Free Kinyarwanda speech is still about one word in three wrong for the best system.
@@ -48,9 +53,14 @@
 - Phrase-mode accuracy is measured on CDLI read sentences only, not on everyday phrases.
 - Personalisation did not help on the two speakers tried.
 
-**Prototype and licences**
+**Prototype and licences** (checked 12 November 2026)
 - Everyday phrases are unchecked volunteer translations. Interface labels are English only.
-- The Kinyarwanda voice (MMS) is non-commercial: test day only.
-- CDLI's Ugandan English Whisper small card states no licence; fine-tunes from it are public with that noted, pending CDLI's answer.
+- **The CDLI data cannot be used commercially**, so the project is non-commercial: the models and the app are released free, with the
+  CDLI attribution. The web app is hosted on Vercel's non-commercial (Hobby) plan.
+- **None of the CDLI v1.0 models carries a licence tag** on Hugging Face (Rwandan Kinyarwanda and English large and small, Ugandan and
+  Kenyan English small); only older v0.9 models (Apache-2.0) and the Luganda v2.0 models (CC-BY-4.0) state one. Fine-tunes from the
+  Ugandan English model are public with `license: other` and a note, pending CDLI's answer; Kenyan-start fine-tunes stay private.
+- Our own base models: NeMo Conformer and FastConformer CC-BY-4.0, w2v-BERT 2.0 Kinyarwanda CC-BY-4.0, Whisper Apache-2.0.
+- The Kinyarwanda voice of the laptop app (MMS) is non-commercial (CC BY-NC).
 
 **Not a diagnostic tool.** The models and the app transcribe speech. They do not assess, measure or diagnose any speech condition.

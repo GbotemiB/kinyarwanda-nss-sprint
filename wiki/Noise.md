@@ -53,6 +53,31 @@ comes from train speakers only. Dev stays clean. Same 10-epoch protocol. Runner 
 - Intervals were not computed. Gains of 8 to 40 points at 0 to 10 dB are far above the noise floor; gains under 2 points (traffic, 20 dB) are not.
 - The noise-trained models are the app's models: `oluwagbotty/nemo-ctc-ky-ft-10ep-noise` and `fastconformer-ctc-en-ft-10ep-noise`.
 
+## Audio cleaning before recognition (`src/noise_eval.py --denoise`)
+
+The mentors asked for a "before and after" with a denoiser in front of the model (12 and 14 November 2026). Two denoisers, the same 200
+clips and 17 conditions, both 8-bit app models; change = WER with cleaning minus WER without (CDLI-style pooled WER, speaker-bootstrap
+interval). Tables: `results/analysis/denoise_noisereduce_ky.csv`, `results/analysis/denoise_deepfilter_ky.csv` (`src/denoise_compare.py`).
+
+- **noisereduce** (spectral gating, non-stationary mode, MIT), about 0.06 s per clip.
+- **DeepFilterNet3** (neural, through its release program v0.5.6 at 48 kHz), about 1.3 s per clip.
+
+| Condition | Noise-trained model: without / noisereduce / DeepFilterNet3 | Clean-trained model: without / noisereduce / DeepFilterNet3 |
+|---|---|---|
+| clean | 37.3 / 42.3 (+5.0, +1.9 to +8.5) / 41.3 (+4.0, +1.4 to +8.8) | 37.2 / 41.4 (+4.2) / 42.1 (+4.8) |
+| white 0 dB | 56.6 / 69.9 (+13.3) / 75.7 (+19.1) | 62.2 / 72.4 (+10.1) / 75.8 (+13.5) |
+| babble 10 dB | 42.6 / 49.0 (+6.3) / 55.3 (+12.6) | 64.2 / **52.2 (-12.0, -30.7 to -0.9)** / 58.9 (-5.3, -23.0 to +5.5) |
+| babble 0 dB | 79.8 / 85.0 (+5.2, -9.0 to +13.8) / 90.0 (+10.1) | 119.5 / **92.3 (-27.2)** / **96.5 (-22.9)** |
+| cafeteria 0 dB | 53.5 / 67.6 (+14.1) / 71.8 (+18.3) | 60.6 / 71.3 (+10.6) / 74.2 (+13.5) |
+| street 0 dB | 44.1 / 51.6 (+7.5) / 51.6 (+7.5) | 44.7 / 53.9 (+9.2) / 52.8 (+8.1) |
+
+- **Cleaning makes recognition worse almost everywhere,** also on clean speech, and CER rises the same way (white 0 dB, noise-trained:
+  22.5 to 36.9 with noisereduce, 42.8 with DeepFilterNet3). The neural denoiser is worse than the simple one.
+- **The only gain** is babble with the clean-trained model: the denoiser removes some of the background talkers' words. But the
+  noise-trained model without cleaning is better still (babble 10 dB 42.6, 0 dB 79.8).
+- **Decision:** noise-augmented training is the fix; the app uses no denoiser. A likely reason, not tested: denoisers are tuned for human
+  listeners and remove or smear the acoustic detail the models rely on, more so for stuttered speech with blocks and prolongations.
+
 ## Practical notes
 
 - Run with `--device cuda` on a GPU: minutes instead of hours. The device changes speed, not what is measured.

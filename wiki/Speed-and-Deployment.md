@@ -31,6 +31,11 @@ RTF (real-time factor) is decode time / audio time; below 1 is faster than real 
   (0.56 against 16.67 s per clip), at 3% of its size (196 MB against 6.2 GB) and 1.4 GB against 8 GB of memory, for the same accuracy
   (38.5 against 39.9 WER, inside the 3-point noise floor). English: 0.19 against 16.14 s, for 3 more WER points.
 - **CDLI Whisper large is slower than real time on 2 threads** (RTF 1.10 and 1.04), and a repetition loop would add more.
+- **An optimised Whisper runtime narrows the gap but does not close it.** CDLI Whisper large converted to CTranslate2 int8
+  (faster-whisper, `scripts/ct2_whisper_benchmark.py`, measured separately on 9 November 2026, same Mac and clips) takes 6.0 s per clip
+  at 2 threads with a 1.5 GB file and 2.7 GB peak RAM, so the 8-bit Conformer is still about 11 times faster. Only its speed was
+  measured, not the accuracy of the int8 conversion. The CDLI repo has no `tokenizer.json`; the unchanged one from
+  `openai/whisper-large-v3` was used.
 - int8 is 1.5 to 1.8 times faster than fp32 ONNX at 2 threads with the same accuracy.
 - w2v-BERT matches the app model on accuracy (and is 1.5 points better with a language model) but is 13 times slower at 2 threads.
 - CTC time grows with clip length; Whisper pads every clip to 30 s, so its time hardly depends on the clip.

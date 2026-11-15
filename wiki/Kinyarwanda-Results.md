@@ -105,7 +105,22 @@ It costs several models at run time, so it is not a deployment recipe.
 
 Every architecture from 120M to 1.55B lands at 37 to 43: the limit is the amount of stuttered training data and vocabulary, not the model.
 
-## 7. Other experiments
+## 7. Is more stuttered training data the answer? (learning curve)
+
+Conformer-CTC, the same 10-epoch recipe, trained on a share of the train **speakers** (all clips of each kept speaker, drawn once with
+seed 0; dev and test unchanged; `src/subset_manifest.py`, runner field `train_fraction`, 10 November 2026).
+
+| Train share | Speakers | Hours | Test pooled WER | Per-utterance WER | CER (plain) | Dev WER |
+|---|---|---|---|---|---|---|
+| 25% | 12 of 46 | 12.8 | 44.8 | 47.0 | 15.6 | 48.1 |
+| 50% | 23 of 46 | 23.0 | 41.5 | 43.7 | 14.1 | 44.4 |
+| 100% | 46 | 47.7 | 38.6 | 39.3 | 13.1 | 43.7 |
+
+About 3 WER points per doubling, and not flattening at the full training set: more stuttered training speech is the most direct way to
+improve. Each step is close to the 3-point limit that 9 test speakers can resolve, and each share uses one draw of speakers, so the trend
+is the finding, not the size of any one step. Training took 10 and 18 minutes on molab.
+
+## 8. Other experiments
 
 - **Personalisation** (`src/personalise_w2vbert.py`, adapt on a speaker's `extra` clips): no gain on two dev speakers (+1.1 to +2.3 points).
 - **Code-switching** (`src/code_switch.py`): English and French words are about 0.35% of test words (3.7% of clips), wrong 57 to 86% of the
