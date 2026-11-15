@@ -14,13 +14,14 @@ import pandas as pd
 
 import config
 import data
+import results_store
 import scoring
 
 
 def load_pair(base_path, tuned_path):
     """Read both CSVs and keep the clips in both, in the same order. Returns (baseline, tuned)."""
-    base = pd.read_csv(base_path, keep_default_na=False)
-    tuned = pd.read_csv(tuned_path, keep_default_na=False)
+    base = pd.read_csv(results_store.local_csv(base_path), keep_default_na=False)
+    tuned = pd.read_csv(results_store.local_csv(tuned_path), keep_default_na=False)
     shared = sorted(set(base["audio_id"]) & set(tuned["audio_id"]))
     assert shared, "the two result files have no clips in common"
     pick = lambda df: df[df["audio_id"].isin(shared)].sort_values("audio_id").reset_index(drop=True)

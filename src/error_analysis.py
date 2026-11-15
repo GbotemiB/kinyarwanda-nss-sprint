@@ -17,6 +17,7 @@ import pandas as pd
 import compare_runs
 import config
 import data
+import results_store
 import rover
 import scoring
 import variant_wer
@@ -79,7 +80,7 @@ def main(a):
     rows, groups = [], []
     for path in a.csvs:
         name = Path(path).stem
-        df = scoring.prepare(pd.read_csv(path, keep_default_na=False)).merge(speakers, on="speaker_id", how="left")
+        df = scoring.prepare(pd.read_csv(results_store.local_csv(path), keep_default_na=False)).merge(speakers, on="speaker_id", how="left")
         rows.append({"system": name, "clips": len(df), **headline(df, a.n_boot)})
         for column in ("severity", "prompt_type"):
             g = by_group(df, column)

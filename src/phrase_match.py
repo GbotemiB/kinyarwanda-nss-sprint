@@ -15,6 +15,7 @@ from rapidfuzz.distance import Levenshtein
 
 import config
 import data
+import results_store
 import scoring
 
 # Short real words that are not counted as part-word stutters (CLAUDE.md section 4).
@@ -111,7 +112,7 @@ def run(name):
     print(f"Phrase bank: {len(canonical)} prompts, {len(texts)} fluent variants, from {len(train)} train clips "
           f"({train['speaker_id'].nunique()} speakers, no overlap with test)")
 
-    preds = pd.read_csv(config.RESULTS_DIR / "zero_shot" / f"{name}.csv", keep_default_na=False)
+    preds = pd.read_csv(results_store.local_csv(config.RESULTS_DIR / "zero_shot" / f"{name}.csv"), keep_default_na=False)
     test = text_prompts_only(meta[meta["split"] == "test"])[["audio_id", "prompt_id"]]
     df = preds.merge(test, on="audio_id", how="inner")
     df = df.merge(data.load_speaker_metadata("ky"), on="speaker_id", how="left")

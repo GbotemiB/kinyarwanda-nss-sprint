@@ -13,6 +13,7 @@ import pandas as pd
 
 import config
 import phrase_match
+import results_store
 import scoring
 
 OUT_DIR = config.RESULTS_DIR / "analysis"
@@ -38,7 +39,7 @@ def scores(df):
 def main(a):
     rows = []
     for path in a.csvs:
-        df = pd.read_csv(path, keep_default_na=False)
+        df = pd.read_csv(results_store.local_csv(path), keep_default_na=False)
         row = {"system": Path(path).stem, **scores(df)}
         for kind, g in df.groupby("prompt_type"):
             row.update({f"{k}_{kind.split()[0]}": v for k, v in scores(g).items()})

@@ -17,6 +17,7 @@ import pandas as pd
 
 import config
 import lm_decode
+import results_store
 import scoring
 import zero_shot
 
@@ -103,7 +104,7 @@ def main(a):
     greedy = {split: [lm_decode.greedy_text(lp, labels) for lp in logprobs[split]] for split in logprobs}
 
     # Check 1: the label order is right if our greedy text matches the saved greedy run of the same weights.
-    saved = pd.read_csv(out_dir / f"{a.base}.csv", keep_default_na=False).set_index("audio_id")
+    saved = pd.read_csv(results_store.local_csv(out_dir / f"{a.base}.csv"), keep_default_na=False).set_index("audio_id")
     gap = lm_decode.pooled_wer([saved.loc[m["audio_id"], "prediction_raw"] for m in clips["test"][0]], greedy["test"], norm)
     print(f"check 1: greedy text against the saved greedy run, WER between them {gap:.2f}% on {len(greedy['test'])} test clips", flush=True)
     assert gap < 2.0, "the greedy text differs from the saved run: the label list is probably wrong"

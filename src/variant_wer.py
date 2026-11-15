@@ -17,6 +17,7 @@ import jiwer
 import pandas as pd
 
 import config
+import results_store
 import rover
 import scoring
 
@@ -119,7 +120,7 @@ def main(a):
     print("Most frequent variant pairs (check them):\n" + table.sort_values("count", ascending=False).head(25).to_string(index=False))
     rows = []
     for path in a.csvs:
-        df = pd.read_csv(path, keep_default_na=False)
+        df = pd.read_csv(results_store.local_csv(path), keep_default_na=False)
         refs, hyps = list(df["reference"].map(scoring.normalise_cdli)), list(df["prediction"].map(scoring.normalise_cdli))
         joined = (lambda t: " ".join(join_words(t.split(), join)))
         rows.append({"system": Path(path).stem, "WER_cdli": wer(refs, hyps),

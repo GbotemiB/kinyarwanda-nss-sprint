@@ -15,6 +15,7 @@ import jiwer
 import pandas as pd
 
 import config
+import results_store
 import scoring
 import zero_shot
 
@@ -101,7 +102,7 @@ def oracle_pick(ref, hyps):
 
 def load_systems(paths):
     """The per-clip CSVs, keeping the clips all of them have, in the same order. Returns (frames, shared audio ids)."""
-    frames = [pd.read_csv(p, keep_default_na=False).set_index("audio_id") for p in paths]
+    frames = [pd.read_csv(results_store.local_csv(p), keep_default_na=False).set_index("audio_id") for p in paths]
     shared = sorted(set.intersection(*(set(f.index) for f in frames)))
     assert shared, "the files have no clips in common"
     frames = [f.loc[shared] for f in frames]
