@@ -71,6 +71,6 @@ Idea: a model that estimates a severity level from a recording, to help a therap
 
 1. Kotlin with onnxruntime-android, or a cross-platform framework (Flutter, React Native)? Kotlin is the simplest for on-device audio and ONNX.
 2. The lowest phone the app must run on (RAM, Android version). 196 MB of weights plus about 1 GB peak RAM on a laptop; to be measured on phones.
-3. Licence: the app and models are free and non-commercial (the CDLI data cannot be used commercially, and the project will not try).
+3. Licence: the app and models are free. The CDLI terms allow research use (including commercial research) and publishing derived work with attribution and a dataset link; the MMS voice is non-commercial (CC BY-NC).
 4. Which therapists will check the measures, and how many.
 5. Read-aloud voice: recorded human voice or a TTS model with a suitable licence.

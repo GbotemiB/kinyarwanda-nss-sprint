@@ -55,11 +55,15 @@
 
 **Prototype and licences** (checked 12 November 2026)
 - Everyday phrases are unchecked volunteer translations. Interface labels are English only.
-- **The CDLI data cannot be used commercially**, so the project is non-commercial: the models and the app are released free, with the
-  CDLI attribution. The web app is hosted on Vercel's non-commercial (Hobby) plan.
+- **CDLI data terms** ([terms and conditions](https://huggingface.co/datasets/cdli/terms_and_conditions/blob/main/terms_and_conditions_cdli.md)):
+  the data may be used for non-commercial and commercial research, and trained models, analyses and papers may be published, with the
+  CDLI attribution sentence and a link to the dataset in any publication or product. The terms claim no ownership of derived work; the
+  team owns its outputs. Not allowed: speaker profiling, cloning a dataset speaker's voice, and legal or clinical decisions without
+  further ethical review. The models and the app are released free. The web app is hosted on Vercel's non-commercial (Hobby) plan.
 - **None of the CDLI v1.0 models carries a licence tag** on Hugging Face (Rwandan Kinyarwanda and English large and small, Ugandan and
-  Kenyan English small); only older v0.9 models (Apache-2.0) and the Luganda v2.0 models (CC-BY-4.0) state one. Fine-tunes from the
-  Ugandan English model are public with `license: other` and a note, pending CDLI's answer; Kenyan-start fine-tunes stay private.
+  Kenyan English small); only older v0.9 models (Apache-2.0) and the Luganda v2.0 models (CC-BY-4.0) state one. We treat the v1.0
+  models as CC-BY-4.0, like the Luganda v2.0 models (not confirmed in writing by CDLI). Fine-tunes from the Ugandan English model are
+  public; their cards still say `license: other` with a note. Kenyan-start fine-tunes stay private.
 - Our own base models: NeMo Conformer and FastConformer CC-BY-4.0, w2v-BERT 2.0 Kinyarwanda CC-BY-4.0, Whisper Apache-2.0.
 - The Kinyarwanda voice of the laptop app (MMS) is non-commercial (CC BY-NC).
 
