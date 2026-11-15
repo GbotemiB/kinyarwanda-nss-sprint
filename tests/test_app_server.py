@@ -39,9 +39,9 @@ def _wav(seconds, sr=16000):
     return buf.getvalue()
 
 
-def _client():
+def _client(groups=("everyday", "cdli")):
     rec = FakeRecogniser()
-    return TestClient(server.create_app(rec, FakeSpeaker())), rec
+    return TestClient(server.create_app(rec, FakeSpeaker(), groups)), rec
 
 
 def test_config_lists_languages_groups_and_voices():
@@ -101,3 +101,20 @@ def test_speaker_loads_each_voice_once_even_from_several_threads(monkeypatch):
     for th in threads:
         th.join()
     assert loads == ["facebook/mms-tts-kin"] and sp.ready("ky")
+
+
+def test_config_hides_a_phrase_group_the_server_does_not_have():
+    client, _ = _client(groups=["everyday"])
+    assert client.get("/api/config").json()["groups"] == ["everyday"]
+
+
+def test_recognise_refuses_a_phrase_group_the_server_does_not_have():
+    client, rec = _client(groups=["everyday"])
+    r = client.post("/api/recognise?language=ky&groups=everyday,cdli", content=_wav(1.0))
+    assert r.status_code == 400 and rec.calls == []
+
+
+def test_default_groups_come_from_the_phrase_files(monkeypatch):
+    monkeypatch.setattr(server.engine, "available_groups", lambda: ["everyday"])
+    client = TestClient(server.create_app(FakeRecogniser(), FakeSpeaker()))
+    assert client.get("/api/config").json()["groups"] == ["everyday"]

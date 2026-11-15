@@ -1,0 +1,13 @@
+# Packages for the speech app on a server (torch CPU is installed separately in the Dockerfile).
+# Versions match the pixi environment the app was tested in.
+fastapi==0.162.2
+uvicorn==0.54.0
+onnxruntime==1.23.2
+numpy==2.4.6
+pandas==3.1.0
+soundfile==0.14.0
+rapidfuzz==3.14.6
+jiwer==4.0.0
+huggingface_hub==1.32.0
+python-dotenv==1.2.4
+transformers==5.20.2

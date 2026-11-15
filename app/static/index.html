@@ -118,7 +118,14 @@ function loadSettings() {
 function saveSettings() { try { localStorage.setItem("speak-settings", JSON.stringify(settings)); } catch (e) { /* storage blocked: keep in memory */ } }
 const settings = loadSettings();
 let serverVoice = { ky: true, en: false };
-fetch("/api/config").then(r => r.json()).then(c => { serverVoice = c.server_voice; }).catch(() => {});
+fetch("/api/config").then(r => r.json()).then(c => {
+  serverVoice = c.server_voice;
+  // Offer only the phrase groups this server has (the private CDLI sentences are not on a public server).
+  const sel = $("set-groups");
+  for (const opt of [...sel.options]) if (!opt.value.split(",").every(g => c.groups.includes(g))) opt.remove();
+  if (![...sel.options].some(o => o.value === settings.groups)) { settings.groups = DEFAULTS.groups; saveSettings(); }
+  sel.value = settings.groups;
+}).catch(() => {});
 // English uses the browser's voices, which some browsers load late: ask once so they are ready.
 if ("speechSynthesis" in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
 

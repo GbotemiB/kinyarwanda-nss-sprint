@@ -23,6 +23,12 @@ PHRASE_FILES = {"everyday": ROOT / "app" / "phrases" / "{language}_everyday.csv"
                 "cdli": ROOT / "data" / "phrases" / "{language}_cdli.csv"}  # private (dataset transcripts): only on machines that built it
 
 
+def available_groups(languages=("ky", "en")):
+    """The phrase groups that have a file for at least one language, in PHRASE_FILES order. On a public server the private
+    "cdli" group is missing, so the page does not offer it."""
+    return [g for g, path in PHRASE_FILES.items() if any(Path(str(path).format(language=lang)).exists() for lang in languages)]
+
+
 def words_with_confidence(logprobs, labels):
     """Greedy CTC decoding that also returns, for each word, its lowest token probability (0 to 1). A low value marks a word the
     model was unsure of. Same text as lm_decode.greedy_text."""

@@ -2,8 +2,9 @@
 # The page records in the browser, converts to 16 kHz WAV and posts it here; nothing is saved on disk.
 # Text-to-speech: Kinyarwanda uses Meta's MMS voice (facebook/mms-tts-kin, CC BY-NC 4.0: non-commercial, fine for the test day, to be
 # replaced before any product); English uses the browser's own voice, so /api/speak answers 404 for English.
-# Usage: pixi run python app/server.py [--port 8000] [--threads 4] [--ky_model nemo-ky-10ep-noise-int8] [--en_model ...]
+# Usage: pixi run python app/server.py [--host 127.0.0.1] [--port 8000] [--threads 4] [--ky_model nemo-ky-10ep-noise-int8] [--en_model ...]
 #        then open http://localhost:8000 (the microphone works on localhost without HTTPS)
+#        On a server (Hugging Face Space): --host 0.0.0.0 --port 7860; the Space gives HTTPS, which the microphone needs.
 import argparse
 import io
 import threading
@@ -18,7 +19,6 @@ import engine
 STATIC = Path(__file__).resolve().parent / "static"
 TTS_MODELS = {"ky": "facebook/mms-tts-kin"}
 LANGUAGES = {"ky": "Ikinyarwanda", "en": "English"}
-GROUPS = ("everyday", "cdli")
 
 
 class Speaker:
@@ -57,10 +57,12 @@ class Speaker:
         return buf.getvalue()
 
 
-def create_app(recogniser=None, speaker=None):
+def create_app(recogniser=None, speaker=None, groups=None):
+    """groups: the phrase groups to offer; by default those whose phrase file exists on this machine (engine.available_groups)."""
     app = FastAPI(title="Kinyarwanda speech app (prototype)")
     recogniser = recogniser or engine.Engine()
     speaker = speaker or Speaker()
+    offered = list(engine.available_groups() if groups is None else groups)
 
     def check_language(language):
         if language not in LANGUAGES:
@@ -72,7 +74,7 @@ def create_app(recogniser=None, speaker=None):
 
     @app.get("/api/config")
     def config_info():
-        return {"languages": LANGUAGES, "groups": list(GROUPS), "server_voice": {lang: speaker.available(lang) for lang in LANGUAGES},
+        return {"languages": LANGUAGES, "groups": offered, "server_voice": {lang: speaker.available(lang) for lang in LANGUAGES},
                 "voice_ready": {lang: speaker.ready(lang) for lang in LANGUAGES},
                 "models": recogniser.model_names}
 
@@ -80,8 +82,8 @@ def create_app(recogniser=None, speaker=None):
     async def recognise(request: Request, language: str = "ky", groups: str = "everyday", k: int = 3):
         check_language(language)
         chosen = [g for g in groups.split(",") if g]
-        if not chosen or any(g not in GROUPS for g in chosen):
-            raise HTTPException(400, f"groups must be a comma-separated subset of {list(GROUPS)}")
+        if not chosen or any(g not in offered for g in chosen):
+            raise HTTPException(400, f"groups must be a comma-separated subset of {offered}")
         body = await request.body()
         try:
             audio, sr = sf.read(io.BytesIO(body), dtype="float32")
@@ -108,6 +110,7 @@ if __name__ == "__main__":
     import uvicorn
 
     ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="127.0.0.1", help="127.0.0.1 = this laptop only; 0.0.0.0 on a server such as a Space")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--ky_model", default=engine.DEFAULT_MODELS["ky"])
@@ -116,4 +119,4 @@ if __name__ == "__main__":
     voices = Speaker()
     voices.warm_up()
     app = create_app(engine.Engine({"ky": a.ky_model, "en": a.en_model}, a.threads), voices)
-    uvicorn.run(app, host="127.0.0.1", port=a.port)  # localhost only: the laptop is the device
+    uvicorn.run(app, host=a.host, port=a.port)

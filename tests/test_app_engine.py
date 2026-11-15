@@ -74,3 +74,12 @@ def test_engine_recognise_returns_verbatim_fluent_words_and_phrases(monkeypatch)
     out = e.recognise(np.zeros(16000), 16000, "ky")
     assert out["verbatim"] == "mu mu muhanda" and out["fluent"] == "mu muhanda"
     assert [w["word"] for w in out["words"]] == ["mu", "mu", "muhanda"] and out["phrases"][0]["phrase"] == "mu muhanda"
+
+
+def test_available_groups_lists_only_groups_with_a_file(tmp_path, monkeypatch):
+    (tmp_path / "ky_everyday.csv").write_text("phrase,meaning\nmuraho,hello\n")
+    monkeypatch.setattr(engine, "PHRASE_FILES", {"everyday": tmp_path / "{language}_everyday.csv",
+                                                 "cdli": tmp_path / "{language}_cdli.csv"})
+    assert engine.available_groups() == ["everyday"]
+    (tmp_path / "en_cdli.csv").write_text("phrase,meaning\nhello,\n")
+    assert engine.available_groups() == ["everyday", "cdli"]  # one language is enough
