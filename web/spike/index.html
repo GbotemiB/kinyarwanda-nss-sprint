@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser Model Test</title>
+<style>
+  :root { --bg: #ffffff; --fg: #1d1d1f; --muted: #6b6b70; --line: #d8d8dc; --accent: #1f5fbf; --ok: #1d7a3a; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #151517; --fg: #f2f2f4; --muted: #a0a0a8; --line: #3a3a40; --accent: #7aa7ff; --ok: #6fd28f; --bad: #ff8a80; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  p.note { color: var(--muted); margin: 0 0 16px; font-size: .9rem; }
+  section { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  button, select, input[type=file] { font: inherit; }
+  button { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .5; }
+  progress { width: 100%; }
+  #text { font-size: 1.2rem; min-height: 1.5em; margin: 8px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  td { padding: 2px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { color: var(--muted); width: 45%; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .bad { color: var(--bad); } .ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Browser model test</h1>
+  <p class="note">Milestone 1 check: runs the speech model inside this browser with onnxruntime-web. Audio stays on this device.
+    Add <code>?threads=4</code> or <code>?lang=en</code> to the address to change the settings.</p>
+
+  <section>
+    <div class="row">
+      <button id="load" class="primary">1. Load model</button>
+      <button id="clear">Delete saved model</button>
+    </div>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <div id="load-status"></div>
+  </section>
+
+  <section>
+    <div class="row">
+      <button id="record" disabled>2. Record</button>
+      <label>or a WAV file: <input type="file" id="file" accept="audio/*" disabled></label>
+    </div>
+    <div id="text"></div>
+  </section>
+
+  <section><table id="facts"></table></section>
+</main>
+
+<script src="../vendor/ort/ort.wasm.min.js"></script>
+<script>
+"use strict";
+const params = new URLSearchParams(location.search);
+const LANG = params.get("lang") === "en" ? "en" : "ky";
+const THREADS = Math.max(1, Number(params.get("threads") || 1));
+const REPOS = { ky: "oluwagbotty/nemo-ctc-ky-ft-10ep-noise-onnx", en: "oluwagbotty/fastconformer-ctc-en-ft-10ep-noise-onnx" };
+const HUB = file => `https://huggingface.co/${REPOS[LANG]}/resolve/main/${file}`;
+const CACHE = "speech-models-v1";
+const SR = 16000;
+const WORD_MARK = "▁";
+const UNK_LABELS = new Set(["<unk>", "[UNK]", "<UNK>"]);
+
+ort.env.wasm.wasmPaths = new URL("../vendor/ort/", location.href).href;
+ort.env.wasm.numThreads = THREADS;
+
+const $ = id => document.getElementById(id);
+const facts = {};
+function fact(key, value) {
+  facts[key] = value;
+  $("facts").innerHTML = Object.entries(facts).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+}
+fact("language", LANG);
+fact("threads asked", THREADS);
+fact("cross-origin isolated (needed for threads)", String(self.crossOriginIsolated));
+fact("onnxruntime-web", ort.env.versions ? ort.env.versions.web : "?");
+fact("browser", navigator.userAgent);
+
+// ---------- model download with progress, saved in Cache Storage ----------
+async function cachedBytes(url, onProgress) {
+  let cache = null;
+  try { cache = await caches.open(CACHE); } catch (e) { /* no Cache Storage (private window): download every time */ }
+  const hit = cache && await cache.match(url);
+  if (hit) return { bytes: new Uint8Array(await hit.arrayBuffer()), fromCache: true };
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`download failed: ${response.status} ${url}`);
+  const total = Number(response.headers.get("content-length")) || 0;
+  const reader = response.body.getReader();
+  const parts = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    received += value.length;
+    if (total) onProgress(received / total);
+  }
+  const bytes = new Uint8Array(received);
+  let offset = 0;
+  for (const p of parts) { bytes.set(p, offset); offset += p.length; }
+  if (cache) {
+    try { await cache.put(url, new Response(bytes)); } catch (e) { fact("cache save", `failed: ${e.message}`); }
+  }
+  return { bytes, fromCache: false };
+}
+
+let session = null, labels = null;
+async function loadModel() {
+  $("load").disabled = true;
+  $("progress").hidden = false;
+  try {
+    const t0 = performance.now();
+    labels = JSON.parse(new TextDecoder().decode((await cachedBytes(HUB("labels.json"), () => {})).bytes));
+    const model = await cachedBytes(HUB("model.int8.onnx"), p => { $("progress").value = p; $("load-status").textContent = `Downloading ${Math.round(p * 100)}%`; });
+    const t1 = performance.now();
+    $("load-status").textContent = "Preparing the model…";
+    session = await ort.InferenceSession.create(model.bytes, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+    const t2 = performance.now();
+    fact("model size", `${(model.bytes.length / 1e6).toFixed(0)} MB, ${model.fromCache ? "from saved copy" : "downloaded"}`);
+    fact("download / read (s)", ((t1 - t0) / 1000).toFixed(1));
+    fact("session create (s)", ((t2 - t1) / 1000).toFixed(1));
+    fact("model inputs / outputs", `${session.inputNames.join(", ")} / ${session.outputNames.join(", ")}`);
+    $("load-status").innerHTML = '<span class="ok">Model ready</span>';
+    $("progress").hidden = true;
+    $("record").disabled = false;
+    $("file").disabled = false;
+    return true;
+  } catch (e) {
+    $("load-status").innerHTML = `<span class="bad">Could not load: ${e.message}</span>`;
+    $("load").disabled = false;
+    throw e;
+  }
+}
+
+// ---------- errors: always shown on the page (a phone has no console) ----------
+function showError(e) {
+  const msg = (e && (e.message || e.reason || e)) + "";
+  $("text").innerHTML = `<span class="bad">Error: ${msg.replace(/</g, "&lt;")}</span>`;
+  fact("last error", msg.replace(/</g, "&lt;"));
+}
+async function step(fn) { try { await fn(); } catch (e) { showError(e); } }
+window.addEventListener("error", e => showError(e.error || e.message));
+window.addEventListener("unhandledrejection", e => showError(e.reason));
+
+// ---------- audio: any format the browser can decode, to 16 kHz mono ----------
+async function toMono16k(arrayBuffer) {
+  const ctx = new OfflineAudioContext(1, 1, SR);
+  const buf = await ctx.decodeAudioData(arrayBuffer);  // resamples to 16 kHz
+  const mono = new Float32Array(buf.length);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const data = buf.getChannelData(c);
+    for (let i = 0; i < data.length; i++) mono[i] += data[i] / buf.numberOfChannels;
+  }
+  return mono;
+}
+
+// ---------- recognition: greedy CTC, same rule as src/lm_decode.greedy_text ----------
+function greedyText(logprobs, frames, vocab) {
+  const blank = labels.indexOf("");
+  let prev = -1, text = "", sumMax = 0;
+  for (let t = 0; t < frames; t++) {
+    let best = 0, bestValue = -Infinity;
+    const row = t * vocab;
+    for (let v = 0; v < vocab; v++) if (logprobs[row + v] > bestValue) { bestValue = logprobs[row + v]; best = v; }
+    sumMax += bestValue;
+    if (best !== blank && best !== prev && !UNK_LABELS.has(labels[best])) text += labels[best];
+    prev = best;
+  }
+  return { text: text.split(WORD_MARK).join(" ").split(/\s+/).filter(Boolean).join(" "), meanMax: sumMax / frames };
+}
+
+async function recognise(audio) {
+  const t0 = performance.now();
+  const feeds = {
+    audio: new ort.Tensor("float32", audio, [1, audio.length]),
+    length: new ort.Tensor("int64", BigInt64Array.from([BigInt(audio.length)]), [1]),
+  };
+  const out = await session.run(feeds);
+  const lp = out[session.outputNames[0]];
+  const [, frames, vocab] = lp.dims;
+  const decoded = greedyText(lp.data, frames, vocab);
+  const runS = (performance.now() - t0) / 1000;
+  const audioS = audio.length / SR;
+  return { text: decoded.text, frames, mean_max_logprob: decoded.meanMax, audio_s: audioS, run_s: runS, rtf: runS / audioS };
+}
+
+async function show(audio) {
+  $("text").textContent = `Recognising ${(audio.length / SR).toFixed(1)} s of audio…`;
+  await new Promise(r => setTimeout(r, 50));  // let the page show the message before the model runs
+  const r = await recognise(audio);
+  $("text").textContent = r.text || "(nothing recognised)";
+  fact("last clip (s)", r.audio_s.toFixed(1));
+  fact("last run (s)", r.run_s.toFixed(2));
+  fact("real-time factor (below 1 is faster than real time)", r.rtf.toFixed(3));
+  return r;
+}
+
+// ---------- recording: raw samples through AudioContext (same method as app/static/index.html), resampled here ----------
+function resample16k(samples, rate) {
+  if (rate === SR) return samples;
+  const ratio = rate / SR, n = Math.floor(samples.length / ratio), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio));
+    let sum = 0; for (let j = a; j < b && j < samples.length; j++) sum += samples[j];
+    out[i] = sum / (b - a);
+  }
+  return out;
+}
+let rec = null;
+async function startRecording() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
+  const ctx = new AudioContext();
+  await ctx.resume();
+  const source = ctx.createMediaStreamSource(stream);
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  node.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  source.connect(node); node.connect(ctx.destination);
+  rec = { stream, ctx, node, chunks };
+}
+async function stopRecording() {
+  const { stream, ctx, node, chunks } = rec;
+  rec = null;
+  node.disconnect(); stream.getTracks().forEach(t => t.stop());
+  const rate = ctx.sampleRate; await ctx.close();
+  const all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  fact("microphone rate (Hz) / samples", `${rate} / ${all.length}`);
+  return resample16k(all, rate);
+}
+$("record").addEventListener("click", () => step(async () => {
+  if (rec) {
+    $("record").textContent = "2. Record";
+    $("text").textContent = "Preparing the recording…";
+    const audio = await stopRecording();
+    if (audio.length < SR * 0.2) { $("text").textContent = "Recording too short or empty. Try again."; return; }
+    await show(audio);
+  } else {
+    await startRecording();
+    $("record").textContent = "Stop";
+    $("text").textContent = "Recording… tap Stop when done.";
+  }
+}));
+$("file").addEventListener("change", e => step(async () => {
+  const f = e.target.files[0];
+  if (f) { $("text").textContent = "Reading the file…"; await show(await toMono16k(await f.arrayBuffer())); }
+}));
+$("load").addEventListener("click", () => loadModel().catch(() => {}));
+$("clear").addEventListener("click", async () => {
+  try { await caches.delete(CACHE); $("load-status").textContent = "Saved model deleted."; } catch (e) { /* nothing saved */ }
+});
+
+// For the automatic check (puppeteer): window.spike.load() then window.spike.runUrl("/clips/x.wav")
+window.spike = {
+  load: loadModel,
+  runUrl: async url => show(await toMono16k(await (await fetch(url)).arrayBuffer())),
+};
+</script>
+</body>
+</html>

@@ -66,3 +66,6 @@ paper/*.fls
 paper/*.log
 paper/*.out
 paper/*.pdf
+
+# Browser app: onnxruntime-web files (bash web/fetch_ort.sh)
+web/vendor/
