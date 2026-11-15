@@ -74,3 +74,17 @@ test("an install banner sits at the top of the page, and catches the install eve
   assert.match(js, /BANNER_PAUSE_DAYS = 3/);
   assert.ok(html.includes('id="install-btn"'), "Settings keeps its install section");
 });
+
+test("a language switch on the main screen does the same as Settings > Language", () => {
+  const html = read("index.html");
+  const main = html.indexOf("<main>");
+  const sw = html.indexOf('class="lang-switch"');
+  assert.ok(sw > main && sw < html.indexOf('id="model-panel"'), "switch sits at the top of the main screen");
+  assert.match(html, /data-lang="ky"[^>]*>Kinyarwanda</);
+  assert.match(html, /data-lang="en"[^>]*>English</);
+  const js = read("app.js");
+  assert.match(js, /bindSetting\("set-language", "language", v => v, "value", \(\) => switchLanguage\(settings\.language\)\)/);
+  assert.match(js, /\$\("set-language"\)\.value = language;/, "the Settings dropdown follows the switch");
+  assert.match(js, /if \(document\.querySelector\("\.rec\.recording"\)\) return;/, "no switch during a recording");
+  assert.match(js, /b\.setAttribute\("aria-pressed", String\(b\.dataset\.lang === settings\.language\)\)/);
+});

@@ -147,13 +147,27 @@ function applySettings() {
   for (const b of document.querySelectorAll(".speak-btn")) b.hidden = !canSpeak;
   $("voice-availability").textContent = hasVoice(settings.language) ? "" : "This device has no voice for this language yet, so the text stays on the screen.";
   $("threshold-value").textContent = `${Math.round(settings.threshold * 100)}%`;
+  for (const b of document.querySelectorAll(".lang-switch button")) b.setAttribute("aria-pressed", String(b.dataset.lang === settings.language));
 }
 function bindSetting(id, key, parse = v => v, prop = "value", after = null) {
   const el = $(id);
   el[prop] = settings[key];
   el.addEventListener("input", () => { settings[key] = parse(el[prop]); saveSettings(); applySettings(); if (after) after(); });
 }
-bindSetting("set-language", "language", v => v, "value", () => useLanguage(settings.language));
+bindSetting("set-language", "language", v => v, "value", () => switchLanguage(settings.language));
+// The switch at the top of the main screen: the same as Settings > Language, kept in sync both ways.
+function switchLanguage(language) {
+  if (!MODELS[language]) return;
+  if (document.querySelector(".rec.recording")) return;  // never send a recording to the other language's model
+  const changed = language !== model.language;
+  settings.language = language; saveSettings();
+  $("set-language").value = language;
+  applySettings();
+  if (!changed) return;
+  clearResults();
+  useLanguage(language);
+}
+for (const b of document.querySelectorAll(".lang-switch button")) b.addEventListener("click", () => switchLanguage(b.dataset.lang));
 bindSetting("set-start", "start");
 bindSetting("set-threshold", "threshold", Number);
 bindSetting("set-scale", "scale", Number);
@@ -310,6 +324,11 @@ function alignFluent(words, fluentWords) {
   return out.length === fluentWords.length ? out : fluentWords.map(w => ({ word: w, confidence: 1 }));
 }
 $("free-verbatim").addEventListener("click", () => { showEvery = !showEvery; renderFree(); });
+function clearResults() {  // results of the other language make no sense after switching
+  $("phrase-cards").innerHTML = ""; $("phrase-chosen").hidden = true;
+  $("phrase-hint").textContent = "Take your time. Tap again when you are done.";
+  lastFree = null; renderFree(); $("free-hint").textContent = "Take your time. Tap again when you are done.";
+}
 $("free-edit-btn").addEventListener("click", () => {
   const ed = $("free-edit");
   if (ed.hidden) { ed.value = $("free-text").textContent.trim(); ed.hidden = false; $("free-text").hidden = true; ed.focus(); $("free-edit-btn").textContent = "Done"; }

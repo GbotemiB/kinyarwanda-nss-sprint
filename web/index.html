@@ -59,6 +59,11 @@
   .check { display: flex; gap: 10px; align-items: center; }
   .check input { width: 24px; height: 24px; }
   /* the offline model panel */
+  /* the language switch at the top of the main screen */
+  .lang-switch { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+  .lang-switch div { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--card); }
+  .lang-switch button { border: none; background: none; color: var(--muted); font-size: 0.85em; padding: 8px 14px; min-height: 36px; border-radius: 999px; cursor: pointer; }
+  .lang-switch button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .model { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 16px; margin-bottom: 16px; }
   .model p { margin: 0 0 12px; }
   .model progress { width: 100%; height: 14px; accent-color: var(--accent); }
@@ -90,6 +95,12 @@
   </div>
 
   <!-- The speech model for the chosen language: download once, then it works without internet. -->
+  <!-- Language switch: the same choice as Settings > Language, one tap away. -->
+  <nav class="lang-switch" aria-label="Language"><div>
+    <button type="button" data-lang="ky" aria-pressed="true" lang="rw">Kinyarwanda</button>
+    <button type="button" data-lang="en" aria-pressed="false" lang="en">English</button>
+  </div></nav>
+
   <div class="model" id="model-panel" role="status" hidden>
     <p id="model-text"></p>
     <progress id="model-progress" max="1" value="0" hidden></progress>
