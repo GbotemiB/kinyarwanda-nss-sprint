@@ -110,3 +110,23 @@ def test_append_row_keeps_old_rows_when_a_column_was_added(tmp_path):
     df = pd.read_csv(path)
     assert list(df.columns) == cb.COLUMNS and list(df["model"]) == ["old", "new"]
     assert df.loc[0, "median_s_per_clip"] == 1 and pd.isna(df.loc[0, "max_s_per_clip"]) and df.loc[1, "max_s_per_clip"] == 2
+
+
+def test_run_one_writes_to_the_given_file_and_records_how_busy_the_cpu_was(tmp_path, monkeypatch):
+    import numpy as np
+    import soundfile as sf
+
+    sf.write(tmp_path / "a.wav", np.zeros(16000, dtype="float32"), 16000)
+    pd.DataFrame({"file": ["a.wav"]}).to_csv(tmp_path / "sample.csv", index=False)
+
+    class FakeModel:
+        def transcribe(self, arrays):
+            return [""] * len(arrays)
+
+    monkeypatch.setattr(cb, "sample_dir", lambda language: tmp_path)
+    monkeypatch.setattr(cb.models, "load_model", lambda *a, **k: FakeModel())
+    monkeypatch.setattr(cb, "cpu_busy_pct", lambda: 12.3)
+    monkeypatch.setattr(cb, "OUT_CSV", tmp_path / "default.csv")
+    cb.run_one("whisper-tiny-en", 1, 1, out=tmp_path / "unified.csv")
+    row = pd.read_csv(tmp_path / "unified.csv").iloc[0]
+    assert row["cpu_busy_pct"] == 12.3 and not (tmp_path / "default.csv").exists()

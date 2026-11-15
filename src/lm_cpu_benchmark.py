@@ -25,7 +25,8 @@ def make_row(label, threads, audio_s, load_s, model_mb, model_s, decode_s, cpu):
     """One row for results/cpu_benchmark.csv. The time per clip is model plus beam search. The beam-search share is printed, not stored."""
     total = [m + d for m, d in zip(model_s, decode_s)]
     return {"model": label, "threads": threads, "clips": len(total), "audio_s": round(sum(audio_s), 1), "load_s": round(load_s, 1),
-            "model_mb": model_mb, **cpu_benchmark.summarise(total, audio_s), "peak_rss_gb": round(peak_rss_gb(), 2), "cpu": cpu}
+            "model_mb": model_mb, **cpu_benchmark.summarise(total, audio_s), "peak_rss_gb": round(peak_rss_gb(), 2), "cpu": cpu,
+            "cpu_busy_pct": cpu_benchmark.cpu_busy_pct(0.5)}  # measured after the run here
 
 
 def run_one(a, threads):

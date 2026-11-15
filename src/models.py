@@ -257,7 +257,7 @@ class OnnxNemoCtc:
         model_file = paths["model.int8.onnx"] if "model.int8.onnx" in paths else paths["model.onnx"]  # int8: src/quantize_onnx.py
         self.session = ort.InferenceSession(model_file, opts, providers=["CPUExecutionProvider"])
         self.labels = json.loads(Path(paths["labels.json"]).read_text(encoding="utf-8"))
-        self.size = round(sum(Path(paths[f]).stat().st_size for f in paths if f.startswith("model.onnx")) / 1e6)  # graph + weights file
+        self.size = round(sum(Path(paths[f]).stat().st_size for f in paths if f.startswith("model.") and ".onnx" in f) / 1e6)  # graph + weights file, or the int8 file
 
     def size_mb(self):
         return self.size

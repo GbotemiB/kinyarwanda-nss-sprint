@@ -462,3 +462,17 @@ def test_onnx_nemo_ctc_opens_the_int8_file_when_it_is_listed(tmp_path, monkeypat
     models.OnnxNemoCtc({"model.int8.onnx": str(tmp_path / "model.int8.onnx"), "labels.json": str(tmp_path / "labels.json")}, 1, "cpu")
     models.OnnxNemoCtc({"model.onnx": str(tmp_path / "model.onnx"), "labels.json": str(tmp_path / "labels.json")}, 1, "cpu")
     assert opened == [str(tmp_path / "model.int8.onnx"), str(tmp_path / "model.onnx")]
+
+
+def test_onnx_nemo_size_counts_the_int8_file_and_the_weights_file_but_not_labels(tmp_path, monkeypatch):
+    import onnxruntime as ort
+
+    monkeypatch.setattr(ort, "InferenceSession", lambda path, opts, providers: None)
+    (tmp_path / "labels.json").write_text('["' + "a" * 3_000_000 + '"]', encoding="utf-8")
+    (tmp_path / "model.int8.onnx").write_bytes(b"x" * 2_000_000)
+    (tmp_path / "model.onnx").write_bytes(b"x" * 1_000_000)
+    (tmp_path / "model.onnx.data").write_bytes(b"x" * 4_000_000)
+    labels = str(tmp_path / "labels.json")
+    assert models.OnnxNemoCtc({"model.int8.onnx": str(tmp_path / "model.int8.onnx"), "labels.json": labels}, 1, "cpu").size_mb() == 2
+    full = {"model.onnx": str(tmp_path / "model.onnx"), "model.onnx.data": str(tmp_path / "model.onnx.data"), "labels.json": labels}
+    assert models.OnnxNemoCtc(full, 1, "cpu").size_mb() == 5
