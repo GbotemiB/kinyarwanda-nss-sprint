@@ -24,6 +24,9 @@ wait_for_quiet() {
 }
 
 bench() {  # $1 language, $2 model
+  # resume: a model that already has a row for every thread count in $OUT is not measured again
+  done_rows=$(grep -c "^$2," "$OUT" 2>/dev/null || true)
+  if [ "${done_rows:-0}" -ge "$(echo $THREADS | wc -w)" ]; then echo "== $2 ($1): already done, skipped"; return; fi
   echo "== $2 ($1)"
   pixi run python src/cpu_benchmark.py "$2" --language "$1" --threads 10 --clips 1 --out "$(mktemp -t cpu_warm).csv" > /dev/null
   for t in $THREADS; do
