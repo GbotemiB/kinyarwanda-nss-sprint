@@ -54,14 +54,14 @@
 </head>
 <body>
 <header role="tablist">
-  <button role="tab" data-tab="phrase" aria-selected="true">Phrases</button>
-  <button role="tab" data-tab="free" aria-selected="false">Free speech</button>
+  <button role="tab" data-tab="phrase" aria-selected="false">Phrases</button>
+  <button role="tab" data-tab="free" aria-selected="true">Free speech</button>
   <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
 </header>
 
 <main>
   <!-- Phrase mode: say a known phrase, pick it from the closest matches. The person chooses; nothing is spoken for them. -->
-  <section id="phrase">
+  <section id="phrase" hidden>
     <button class="big" id="phrase-rec">Tap to speak</button>
     <p class="hint" id="phrase-hint">Take your time. Tap again when you are done.</p>
     <div class="cards" id="phrase-cards"></div>
@@ -76,7 +76,7 @@
   </section>
 
   <!-- Free mode: open transcription. Unsure words are lighter; the person can edit before speaking. -->
-  <section id="free" hidden>
+  <section id="free">
     <button class="big" id="free-rec">Tap to speak</button>
     <p class="hint" id="free-hint">Take your time. Tap again when you are done.</p>
     <div id="free-result" hidden>
@@ -94,7 +94,7 @@
     <label class="setting"><span>Language</span>
       <select id="set-language"><option value="ky">Ikinyarwanda</option><option value="en">English</option></select></label>
     <label class="setting"><span>Start screen</span>
-      <select id="set-start"><option value="phrase">Phrases</option><option value="free">Free speech</option></select></label>
+      <select id="set-start"><option value="free">Free speech</option><option value="phrase">Phrases</option></select></label>
     <label class="setting"><span>Phrase lists</span><small>Everyday phrases, and the sentences read in the CDLI recordings (only on machines that have them).</small>
       <select id="set-groups"><option value="everyday">Everyday phrases</option><option value="everyday,cdli">Everyday and CDLI sentences</option><option value="cdli">CDLI sentences only</option></select></label>
     <label class="setting"><span>How close a match must be</span><small>Lower shows suggestions more often; higher shows only close matches.</small>
@@ -111,7 +111,7 @@
 <script>
 "use strict";
 // ---------- settings (per-viewer conveniences only; the page works without storage) ----------
-const DEFAULTS = { language: "ky", start: "phrase", groups: "everyday", threshold: 0.45, scale: 1, voice: true, fluent: true };
+const DEFAULTS = { language: "ky", start: "free", groups: "everyday", threshold: 0.45, scale: 1, voice: true, fluent: true };
 function loadSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("speak-settings") || "{}") }; } catch (e) { return { ...DEFAULTS }; }
 }

@@ -118,3 +118,11 @@ def test_default_groups_come_from_the_phrase_files(monkeypatch):
     monkeypatch.setattr(server.engine, "available_groups", lambda: ["everyday"])
     client = TestClient(server.create_app(FakeRecogniser(), FakeSpeaker()))
     assert client.get("/api/config").json()["groups"] == ["everyday"]
+
+
+def test_page_opens_on_free_speech_like_the_web_app():
+    html = (Path(server.STATIC) / "index.html").read_text()
+    assert 'const DEFAULTS = { language: "ky", start: "free",' in html
+    assert 'data-tab="free" aria-selected="true"' in html and '<section id="phrase" hidden>' in html
+    web = (Path(server.STATIC).parent.parent / "web" / "app.js").read_text()
+    assert 'start: "free"' in web
