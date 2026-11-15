@@ -2,8 +2,9 @@
 # --isolate adds the two headers that let the page use several threads (cross-origin isolation). COEP "credentialless" still
 # allows the model download from Hugging Face, which does not send a Cross-Origin-Resource-Policy header.
 # --clips DIR serves local test WAV files under /clips/ (never put audio inside web/).
-# Usage: python web/serve.py [--port 8090] [--isolate] [--clips data/sample/ky]
-#        then open http://localhost:8090/spike/
+# --root dist serves the built app exactly as Vercel publishes it (run `npm ci && npm run build` in web/ first).
+# Usage: python web/serve.py [--port 8090] [--isolate] [--clips data/sample/ky] [--root dist]
+#        then open http://localhost:8090/index.html (the app) or /spike/ (the model test page)
 import argparse
 import functools
 import http.server
@@ -13,6 +14,8 @@ WEB = Path(__file__).resolve().parent
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json",
+                      ".mjs": "text/javascript", ".wasm": "application/wasm"}
     isolate = False
     clips = None
 
@@ -35,8 +38,9 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=8090)
     ap.add_argument("--isolate", action="store_true")
     ap.add_argument("--clips", type=Path)
+    ap.add_argument("--root", default=".", help="folder inside web/ to serve, e.g. dist")
     a = ap.parse_args()
     Handler.isolate, Handler.clips = a.isolate, (a.clips.resolve() if a.clips else None)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), functools.partial(Handler, directory=str(WEB)))
-    print(f"serving {WEB} on http://localhost:{a.port}/spike/ (isolate={a.isolate}, clips={Handler.clips})")
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), functools.partial(Handler, directory=str(WEB / a.root)))
+    print(f"serving {WEB / a.root} on http://localhost:{a.port}/spike/ (isolate={a.isolate}, clips={Handler.clips})")
     server.serve_forever()

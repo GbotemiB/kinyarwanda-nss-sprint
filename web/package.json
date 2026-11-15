@@ -1,0 +1,14 @@
+{
+  "name": "speak-easy-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Speak Easy browser app: Kinyarwanda and English speech recognition on the device (onnxruntime-web).",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "onnxruntime-web": "1.31.1"
+  }
+}

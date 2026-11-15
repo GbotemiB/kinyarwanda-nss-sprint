@@ -67,5 +67,10 @@ paper/*.log
 paper/*.out
 paper/*.pdf
 
-# Browser app: onnxruntime-web files (bash web/fetch_ort.sh)
+# Browser app: onnxruntime-web files (copied by npm run build in web/)
 web/vendor/
+
+# Browser app build (npm ci && npm run build in web/)
+web/node_modules/
+web/dist/
+web/.vercel/
