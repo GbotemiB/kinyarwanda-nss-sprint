@@ -1,0 +1,552 @@
+[
+ {
+  "phrase": "Hello.",
+  "meaning": "Muraho.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "How are you?",
+  "meaning": "Amakuru ?",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Fine, thank you.",
+  "meaning": "Ni meza, murakoze.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "What is your name?",
+  "meaning": "Witwa nde?",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Nice to meet you.",
+  "meaning": "Nishimiye guhura nawe.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Please.",
+  "meaning": "Ihangane.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Thank you.",
+  "meaning": "Murakoze.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "You're welcome.",
+  "meaning": "Muhawe ikaze.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Yes.",
+  "meaning": "Yego.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "No.",
+  "meaning": "Oya.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Excuse me.",
+  "meaning": "Nyihanganira. / Mbabarira.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "I'm sorry.",
+  "meaning": "Mbabarira.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Goodbye",
+  "meaning": "Urabeho.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Do you speak English?",
+  "meaning": "Uvuga icyongereza?",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Is there someone here who speaks English?",
+  "meaning": "Haba hari umuntu uvuga icyongereza hano?",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Help!",
+  "meaning": "Ubufasha !",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Look out!",
+  "meaning": "Reba neza !",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Good morning.",
+  "meaning": "Mwaramutse.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Good evening.",
+  "meaning": "Mwiriwe.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Good night.",
+  "meaning": "Ijoro ryiza. / Muramuke.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "I don't understand.",
+  "meaning": "Ntago mbyumva.",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Where is the toilet?",
+  "meaning": "Ubwiherero buri he?",
+  "topic": "Basics"
+ },
+ {
+  "phrase": "Leave me alone.",
+  "meaning": "Ndeka njyenyine.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "Don't touch me!",
+  "meaning": "Ntunkoreho !",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "I'll call the police.",
+  "meaning": "Ndahamagara polisi.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "Police!",
+  "meaning": "Polisi !",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "Stop! Thief!",
+  "meaning": "Reka !",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "I need your help.",
+  "meaning": "Ndashaka ubufasha bwawe.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "It's an emergency.",
+  "meaning": "Birihutirwa.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "I'm lost.",
+  "meaning": "Nabuze.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "I lost my bag.",
+  "meaning": "Nabuze igikapu cyanjye.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "I lost my wallet.",
+  "meaning": "Nabuze ikofi yanjye.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "I'm sick.",
+  "meaning": "Ndarwaye.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "I've been injured.",
+  "meaning": "Navunitse.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "I need a doctor.",
+  "meaning": "Nkeneye muganga.",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "Can I use your phone?",
+  "meaning": "Nakoresha telefone yawe?",
+  "topic": "Problems"
+ },
+ {
+  "phrase": "Where does this bus go?",
+  "meaning": "Ni hehe iyi bisi yerekeza?",
+  "topic": "Bus and train"
+ },
+ {
+  "phrase": "Can you show me on the map?",
+  "meaning": "Wanyereka ku ikarita?",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "street",
+  "meaning": "umuhanda",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "Turn left.",
+  "meaning": "Kata ibumoso.",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "Turn right.",
+  "meaning": "Kata iburyo",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "left",
+  "meaning": "ibumoso",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "right",
+  "meaning": "iburyo",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "straight ahead",
+  "meaning": "komeza imbere",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "intersection",
+  "meaning": "mu ihuriro",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "north",
+  "meaning": "amajyaruguru",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "south",
+  "meaning": "amajyepfo",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "east",
+  "meaning": "iburasirazuba",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "west",
+  "meaning": "iburengerazuba",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "uphill",
+  "meaning": "mu mpinga y'umusozi",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "downhill",
+  "meaning": "mu manga y'umusozi",
+  "topic": "Directions"
+ },
+ {
+  "phrase": "Taxi!",
+  "meaning": "Taxi!",
+  "topic": "Taxi"
+ },
+ {
+  "phrase": "Take me there, please.",
+  "meaning": "Ihangane, unjyaneyo.",
+  "topic": "Taxi"
+ },
+ {
+  "phrase": "Do you accept British pounds?",
+  "meaning": "Mwakira amapoundi y'abongereza?",
+  "topic": "Money"
+ },
+ {
+  "phrase": "Do you accept euros?",
+  "meaning": "Mwakira amayero?",
+  "topic": "Money"
+ },
+ {
+  "phrase": "Do you accept credit cards?",
+  "meaning": "Mwakira ikarita ya banki?",
+  "topic": "Money"
+ },
+ {
+  "phrase": "Can you change money for me?",
+  "meaning": "Mwamvunjira amafaranga?",
+  "topic": "Money"
+ },
+ {
+  "phrase": "Where can I get money changed?",
+  "meaning": "Ni hehe navunjisha amafaranga?",
+  "topic": "Money"
+ },
+ {
+  "phrase": "What is the exchange rate?",
+  "meaning": "Ivunjisha rihagaze gute?",
+  "topic": "Money"
+ },
+ {
+  "phrase": "Where is an automatic teller machine ?",
+  "meaning": "Ni hehe nabona icyuma cya banki?",
+  "topic": "Money"
+ },
+ {
+  "phrase": "Can I look at the menu, please?",
+  "meaning": "Nareba kuri menu, Ihangane?",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "Can I look in the kitchen?",
+  "meaning": "Nareba mu gikoni?",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "Is there a house specialty?",
+  "meaning": "Ni uwuhe mwihariko wanyu?",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "Is there a local specialty?",
+  "meaning": "Haba hari umwihariko w'inaha?",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "I'm a vegetarian.",
+  "meaning": "Ntago ndya inyama.",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "I don't eat pork.",
+  "meaning": "Ntago ndya inyama y'ingurube.",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "I don't eat beef.",
+  "meaning": "Ntago ndya inyama y'inka.",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "Can you make it \"lite\", please?",
+  "meaning": "washyiramo duke, ihangane?",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "fixed-price meal",
+  "meaning": "igiciro shingiro cy'ibiryo",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "à la carte",
+  "meaning": "ku ikarita",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "breakfast",
+  "meaning": "ifunguro rya mu gitondo",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "lunch",
+  "meaning": "ifunguro rya saa sita",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "tea",
+  "meaning": "icyayi",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "supper",
+  "meaning": "ifunguro rya nimugoroba",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "chicken",
+  "meaning": "Inkoko",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "beef",
+  "meaning": "inyama y'inka",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "fish",
+  "meaning": "ifi",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "ham",
+  "meaning": "inyama y'ingurube",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "sausage",
+  "meaning": "sosiso",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "cheese",
+  "meaning": "forormage",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "eggs",
+  "meaning": "amagi",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "salad",
+  "meaning": "salade",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "vegetables",
+  "meaning": "imboga zitoshye",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "fruit",
+  "meaning": "imbuto zitoshye",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "bread",
+  "meaning": "umugati",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "rice",
+  "meaning": "umuceri",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "beans",
+  "meaning": "ibishyimbo",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "coffee",
+  "meaning": "ikawa",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "juice",
+  "meaning": "umutobe",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "water",
+  "meaning": "amazi",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "beer",
+  "meaning": "byeri",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "salt",
+  "meaning": "Umunyu",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "black pepper",
+  "meaning": "urusenda rw'umukara",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "butter",
+  "meaning": "folomage",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "Excuse me, waiter?",
+  "meaning": "Nyihanganira, umuseriveri?",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "I'm finished.",
+  "meaning": "Narangije",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "It was delicious.",
+  "meaning": "byari biryoshye",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "Please clear the plates.",
+  "meaning": "Ihangane usukure amasahani",
+  "topic": "Eating"
+ },
+ {
+  "phrase": "Do you have this in my size?",
+  "meaning": "mwaba muyifite mu bipimo byanjye?",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "How much is this?",
+  "meaning": "igura angahe?",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "That's too expensive.",
+  "meaning": "Irahenze cyane.",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "expensive",
+  "meaning": "gihenze",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "cheap",
+  "meaning": "gihendutse",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "I can't afford it.",
+  "meaning": "Ntago nabasha kukishyura.",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "I don't want it.",
+  "meaning": "Ntago nyishaka.",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "You're cheating me.",
+  "meaning": "uri kumbeshya.",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "I'm not interested.",
+  "meaning": "Ntago nyuzwe",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "OK, I'll take it.",
+  "meaning": "yego, ndayifata.",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "Can I have a bag?",
+  "meaning": "nabona igikapu?",
+  "topic": "Shopping"
+ },
+ {
+  "phrase": "Do you ship ?",
+  "meaning": "mwaba mwohereza mu mahanga?",
+  "topic": "Shopping"
+ }
+]
