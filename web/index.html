@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Speech to text for Kinyarwanda and English that works with stuttered speech. Runs on this device, works offline.">
+<title>Speak Easy</title>
+<style>
+  /* Calm colours, large targets, no red: the design rules of CLAUDE.md section 8 (discreet by default, no "error" wording). */
+  :root {
+    --bg: #f7f5f0; --card: #ffffff; --ink: #1f2a2e; --muted: #5d6b70; --line: #dcd8cf;
+    --accent: #2f6f62; --accent-ink: #ffffff; --soft: #e6efe9; --unsure: #9aa5a8; --rec: #b5651d;
+    --scale: 1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161b1d; --card: #20272a; --ink: #eef2f1; --muted: #a5b1b4; --line: #34403f;
+      --accent: #5fb3a0; --accent-ink: #0f1a17; --soft: #24342f; --unsure: #6c7a7d; --rec: #e0a060;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: calc(18px * var(--scale))/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 1; }
+  header button { flex: 1; padding: 12px 6px; font-size: 1em; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); cursor: pointer; }
+  header button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  section[hidden], [hidden] { display: none !important; }
+  .big { width: 100%; padding: 28px 16px; font-size: 1.5em; font-weight: 600; border: none; border-radius: 20px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  .big.recording { background: var(--rec); }
+  .big:disabled { opacity: 0.5; cursor: default; }
+  .hint { color: var(--muted); text-align: center; margin: 10px 0 18px; min-height: 1.4em; }
+  .cards { display: grid; gap: 12px; }
+  .card { display: flex; gap: 8px; align-items: stretch; border: 2px solid var(--line); border-radius: 16px; background: var(--card); }
+  .card:hover, .card:focus-within { border-color: var(--accent); }
+  .card .pick { flex: 1; text-align: left; padding: 18px; border: none; background: none; color: var(--ink); font-size: 1.25em; cursor: pointer; }
+  .card .pick small { display: block; color: var(--muted); font-size: 0.7em; margin-top: 4px; }
+  .card .hear { margin: 10px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--soft); color: var(--ink); font-size: 0.95em; cursor: pointer; }
+  .chosen { padding: 24px; border-radius: 20px; background: var(--soft); text-align: center; }
+  .chosen .phrase { font-size: 2.2em; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+  .chosen .meaning { color: var(--muted); margin: 6px 0 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .btn { padding: 14px 20px; font-size: 1em; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .text { min-height: 4em; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); font-size: 1.5em; overflow-wrap: anywhere; }
+  .text .unsure { color: var(--unsure); text-decoration: underline dotted; }
+  textarea.text { width: 100%; font: inherit; font-size: 1.5em; color: var(--ink); resize: vertical; }
+  label.setting { display: block; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  label.setting span, .setting-title { display: block; font-weight: 600; }
+  label.setting small, .setting small { color: var(--muted); display: block; }
+  select, input[type="range"] { width: 100%; margin-top: 8px; font-size: 1em; padding: 8px; }
+  .check { display: flex; gap: 10px; align-items: center; }
+  .check input { width: 24px; height: 24px; }
+  /* the offline model panel */
+  .model { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 16px; margin-bottom: 16px; }
+  .model p { margin: 0 0 12px; }
+  .model progress { width: 100%; height: 14px; accent-color: var(--accent); }
+  .model .row { justify-content: flex-start; }
+  .models-list { padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .model-line { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; flex-wrap: wrap; }
+  footer { color: var(--muted); font-size: 0.75em; text-align: center; padding: 24px 16px; }
+</style>
+</head>
+<body>
+<header role="tablist">
+  <button role="tab" data-tab="phrase" aria-selected="true">Phrases</button>
+  <button role="tab" data-tab="free" aria-selected="false">Free speech</button>
+  <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+</header>
+
+<main>
+  <!-- The speech model for the chosen language: download once, then it works without internet. -->
+  <div class="model" id="model-panel" role="status" hidden>
+    <p id="model-text"></p>
+    <progress id="model-progress" max="1" value="0" hidden></progress>
+    <div class="row"><button class="btn primary" id="model-download" hidden>Download</button></div>
+  </div>
+
+  <!-- Phrase mode: say a known phrase, pick it from the closest matches. The person chooses; nothing is spoken for them. -->
+  <section id="phrase">
+    <button class="big rec" id="phrase-rec" disabled>Tap to speak</button>
+    <p class="hint" id="phrase-hint">Take your time. Tap again when you are done.</p>
+    <div class="cards" id="phrase-cards"></div>
+    <div class="chosen" id="phrase-chosen" hidden>
+      <p class="phrase" id="chosen-text"></p>
+      <p class="meaning" id="chosen-meaning"></p>
+      <div class="row">
+        <button class="btn primary speak-btn" id="chosen-speak">Speak it</button>
+        <button class="btn" id="chosen-again">Say another</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Free mode: open transcription. Unsure words are lighter; the person can edit before speaking. -->
+  <section id="free" hidden>
+    <button class="big rec" id="free-rec" disabled>Tap to speak</button>
+    <p class="hint" id="free-hint">Take your time. Tap again when you are done.</p>
+    <div id="free-result" hidden>
+      <div class="text" id="free-text"></div>
+      <textarea class="text" id="free-edit" rows="3" hidden></textarea>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary speak-btn" id="free-speak">Speak it</button>
+        <button class="btn" id="free-edit-btn">Edit</button>
+        <button class="btn" id="free-verbatim">Show every word</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="settings" hidden>
+    <label class="setting"><span>Language</span>
+      <select id="set-language"><option value="ky">Ikinyarwanda</option><option value="en">English</option></select></label>
+    <div class="models-list">
+      <span class="setting-title">Speech models on this device</span>
+      <small>Each language needs its model once. After that the app works without internet. Speech never leaves this device.</small>
+      <div id="models-list"></div>
+      <small id="storage-note"></small>
+    </div>
+    <label class="setting"><span>Start screen</span>
+      <select id="set-start"><option value="phrase">Phrases</option><option value="free">Free speech</option></select></label>
+    <label class="setting"><span>How close a match must be</span><small>Lower shows suggestions more often; higher shows only close matches.</small>
+      <input type="range" id="set-threshold" min="0.2" max="0.9" step="0.05"><small id="threshold-value"></small></label>
+    <label class="setting"><span>Text size</span>
+      <input type="range" id="set-scale" min="0.9" max="1.6" step="0.1"></label>
+    <label class="setting check"><input type="checkbox" id="set-voice"><span>Read text aloud (Speak it buttons)<small id="voice-availability"></small></span></label>
+    <label class="setting check"><input type="checkbox" id="set-fluent"><span>Free speech: hide repeated words by default</span></label>
+  </section>
+</main>
+<p class="hint" id="voice-note" role="status"></p>
+<footer>Prototype for testing. Speech is recognised on this device and is not saved or sent anywhere.
+  Everyday phrases: Wikivoyage Kinyarwanda phrasebook (CC BY-SA). Speech models trained on the CDLI Rwandan non-standard speech datasets.</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
