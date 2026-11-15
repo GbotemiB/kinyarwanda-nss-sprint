@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Speech to text for Kinyarwanda and English that works with stuttered speech. Runs on this device, works offline.">
 <title>Speak Easy</title>
+<meta name="theme-color" content="#2f6f62">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Speak Easy">
+<script>window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.__installEvent = e; });</script>
 <style>
   /* Calm colours, large targets, no red: the design rules of CLAUDE.md section 8 (discreet by default, no "error" wording). */
   :root {
@@ -58,17 +65,30 @@
   .model .row { justify-content: flex-start; }
   .models-list { padding: 14px 0; border-bottom: 1px solid var(--line); }
   .model-line { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; flex-wrap: wrap; }
+  /* the install banner at the top */
+  .install-banner { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; border: 2px solid var(--accent); border-radius: 16px; background: var(--soft); padding: 14px 16px; margin-bottom: 16px; }
+  .install-banner img { width: 44px; height: 44px; border-radius: 10px; }
+  .install-banner p { flex: 1 1 200px; margin: 0; }
+  .install-banner p small { display: block; color: var(--muted); }
+  .install-banner .row { flex: 0 0 auto; }
   footer { color: var(--muted); font-size: 0.75em; text-align: center; padding: 24px 16px; }
 </style>
 </head>
 <body>
 <header role="tablist">
-  <button role="tab" data-tab="phrase" aria-selected="true">Phrases</button>
-  <button role="tab" data-tab="free" aria-selected="false">Free speech</button>
+  <button role="tab" data-tab="phrase" aria-selected="false">Phrases</button>
+  <button role="tab" data-tab="free" aria-selected="true">Free speech</button>
   <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
 </header>
 
 <main>
+  <!-- Install prompt: only in the browser, never inside the installed app. "Not now" hides it for a few days. -->
+  <div class="install-banner" id="install-banner" role="region" aria-label="Install the app" hidden>
+    <img src="icons/icon-192.png" alt="">
+    <p><strong>Install Speak Easy</strong><small id="install-banner-text">It opens like an app and works without internet.</small></p>
+    <div class="row"><button class="btn primary" id="install-banner-btn">Install</button><button class="btn" id="install-banner-later">Not now</button></div>
+  </div>
+
   <!-- The speech model for the chosen language: download once, then it works without internet. -->
   <div class="model" id="model-panel" role="status" hidden>
     <p id="model-text"></p>
@@ -77,7 +97,7 @@
   </div>
 
   <!-- Phrase mode: say a known phrase, pick it from the closest matches. The person chooses; nothing is spoken for them. -->
-  <section id="phrase">
+  <section id="phrase" hidden>
     <button class="big rec" id="phrase-rec" disabled>Tap to speak</button>
     <p class="hint" id="phrase-hint">Take your time. Tap again when you are done.</p>
     <div class="cards" id="phrase-cards"></div>
@@ -92,7 +112,7 @@
   </section>
 
   <!-- Free mode: open transcription. Unsure words are lighter; the person can edit before speaking. -->
-  <section id="free" hidden>
+  <section id="free">
     <button class="big rec" id="free-rec" disabled>Tap to speak</button>
     <p class="hint" id="free-hint">Take your time. Tap again when you are done.</p>
     <div id="free-result" hidden>
@@ -115,8 +135,13 @@
       <div id="models-list"></div>
       <small id="storage-note"></small>
     </div>
+    <div class="models-list" id="install-box">
+      <span class="setting-title">Install on this phone</span>
+      <small id="install-text">Add Speak Easy to the home screen to open it like an app, also without internet.</small>
+      <div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn primary" id="install-btn" hidden>Install app</button></div>
+    </div>
     <label class="setting"><span>Start screen</span>
-      <select id="set-start"><option value="phrase">Phrases</option><option value="free">Free speech</option></select></label>
+      <select id="set-start"><option value="free">Free speech</option><option value="phrase">Phrases</option></select></label>
     <label class="setting"><span>How close a match must be</span><small>Lower shows suggestions more often; higher shows only close matches.</small>
       <input type="range" id="set-threshold" min="0.2" max="0.9" step="0.05"><small id="threshold-value"></small></label>
     <label class="setting"><span>Text size</span>

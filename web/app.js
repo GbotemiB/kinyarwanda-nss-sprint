@@ -9,7 +9,7 @@ const MAX_SECONDS = 120;  // a safety limit only, far above a normal phrase
 const THREADS = self.crossOriginIsolated ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1;
 
 // ---------- settings (per-viewer conveniences only; the page works without storage) ----------
-const DEFAULTS = { language: "ky", start: "phrase", threshold: 0.45, scale: 1, voice: true, fluent: true };
+const DEFAULTS = { language: "ky", start: "free", threshold: 0.45, scale: 1, voice: true, fluent: true };
 function loadSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("speak-easy-web-settings") || "{}") }; } catch (e) { return { ...DEFAULTS }; }
 }
@@ -319,6 +319,55 @@ $("free-speak").addEventListener("click", () => speak($("free-edit").hidden ? $(
 
 // ---------- start ----------
 useLanguage(settings.language);
+
+// ---------- offline app (service worker) and install ----------
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => { /* the app still works online without it */ });
+}
+let installEvent = window.__installEvent || null;  // caught by the small script in index.html if it fired early
+const BANNER_KEY = "speak-easy-install-later", BANNER_PAUSE_DAYS = 3;
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroid = () => /android/i.test(navigator.userAgent);
+function bannerPaused() {
+  try { return Date.now() - Number(localStorage.getItem(BANNER_KEY) || 0) < BANNER_PAUSE_DAYS * 864e5; } catch (e) { return false; }
+}
+function installHelp() {
+  if (isIos()) return { text: "In Safari, tap the Share button, then \"Add to Home Screen\".", button: false };  // iOS has no install button
+  if (installEvent) return { text: "It opens like an app and works without internet.", button: true };
+  if (isAndroid()) return { text: "In the browser menu (\u22ee), choose \"Install app\" or \"Add to Home screen\".", button: false };
+  return null;  // a computer without an install option: no banner
+}
+function renderInstall() {
+  const help = installHelp();
+  // the banner at the top
+  $("install-banner").hidden = standalone() || !help || bannerPaused();
+  if (help) {
+    $("install-banner-text").textContent = help.text;
+    $("install-banner-btn").hidden = !help.button;
+    $("install-banner-later").textContent = help.button ? "Not now" : "Got it";
+  }
+  // the section in Settings
+  $("install-btn").hidden = !installEvent;
+  if (standalone()) $("install-text").textContent = "Speak Easy is installed on this device.";
+  else if (help) $("install-text").textContent = help.button ? "Add Speak Easy to the home screen to open it like an app, also without internet." : help.text;
+  else $("install-text").textContent = "In the browser menu, look for \"Install\" or \"Add to Home screen\".";
+}
+async function promptInstall() {
+  if (!installEvent) return;
+  installEvent.prompt();
+  try { await installEvent.userChoice; } catch (e) { /* dismissed */ }
+  installEvent = null; renderInstall();
+}
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; renderInstall(); });
+window.addEventListener("appinstalled", () => { installEvent = null; renderInstall(); });
+$("install-btn").addEventListener("click", promptInstall);
+$("install-banner-btn").addEventListener("click", promptInstall);
+$("install-banner-later").addEventListener("click", () => {
+  try { localStorage.setItem(BANNER_KEY, String(Date.now())); } catch (e) { /* storage blocked: hide for this visit only */ }
+  $("install-banner").hidden = true;
+});
+renderInstall();
 
 // For the automatic browser check (tests/web/check_app.mjs). Not used by the page itself.
 window.speakEasy = {
