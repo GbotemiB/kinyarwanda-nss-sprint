@@ -39,7 +39,10 @@
   conversation.
 - Other speech conditions are barely present (3 dysarthria, 2 phonological, 1 dysphonia): no claims beyond stuttering.
 - 24% of clips are cut at 25 s. Transcripts are verbatim and show repetitions but not blocks or prolongations.
-- Code-switching is rare (about 0.35% of words): the data cannot show how models handle mixed-language speech.
+
+**Not covered**
+- Code-switching. Mixed Kinyarwanda, English and French speech was not studied. It is rare in this data (about 0.35% of test words, in about 4% of clips), so the data cannot tell us how the models handle it.
+- Speech recorded in noisy places. All recordings were made indoors in quiet rooms. Our noise results come from noise mixed into clean recordings after the fact. How the models perform on speech recorded in a real noisy place (a market, a bus, a busy home) is not known. See [Noise](Noise.md).
 
 **Evaluation**
 - About ±6 points on any absolute WER; differences under about 3 points are ties; severity groups have 3 speakers each.

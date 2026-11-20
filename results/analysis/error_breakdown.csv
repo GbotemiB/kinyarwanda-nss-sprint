@@ -1,0 +1,76 @@
+system,run,measure,value
+Conformer-CTC,nemo-ctc-ky-ft-10ep,all: sub_near (WER points),9.6
+Conformer-CTC,nemo-ctc-ky-ft-10ep,all: sub_mid (WER points),6.7
+Conformer-CTC,nemo-ctc-ky-ft-10ep,all: sub_far (WER points),9.4
+Conformer-CTC,nemo-ctc-ky-ft-10ep,all: deletion (WER points),8.9
+Conformer-CTC,nemo-ctc-ky-ft-10ep,all: insertion (WER points),4.1
+Conformer-CTC,nemo-ctc-ky-ft-10ep,all: total (WER points),38.6
+Conformer-CTC,nemo-ctc-ky-ft-10ep,text: sub_near (WER points),6.3
+Conformer-CTC,nemo-ctc-ky-ft-10ep,text: sub_mid (WER points),5.7
+Conformer-CTC,nemo-ctc-ky-ft-10ep,text: sub_far (WER points),6.2
+Conformer-CTC,nemo-ctc-ky-ft-10ep,text: deletion (WER points),13.3
+Conformer-CTC,nemo-ctc-ky-ft-10ep,text: insertion (WER points),4.5
+Conformer-CTC,nemo-ctc-ky-ft-10ep,text: total (WER points),36.1
+Conformer-CTC,nemo-ctc-ky-ft-10ep,text: deletions that are written repetitions (WER points),5.4
+Conformer-CTC,nemo-ctc-ky-ft-10ep,train count 0: share of test words (%),10.0
+Conformer-CTC,nemo-ctc-ky-ft-10ep,train count 0: wrong (%),68.8
+Conformer-CTC,nemo-ctc-ky-ft-10ep,train count 1-4: share of test words (%),9.1
+Conformer-CTC,nemo-ctc-ky-ft-10ep,train count 1-4: wrong (%),54.0
+Conformer-CTC,nemo-ctc-ky-ft-10ep,train count 5-49: share of test words (%),25.4
+Conformer-CTC,nemo-ctc-ky-ft-10ep,train count 5-49: wrong (%),36.5
+Conformer-CTC,nemo-ctc-ky-ft-10ep,train count 50+: share of test words (%),55.5
+Conformer-CTC,nemo-ctc-ky-ft-10ep,train count 50+: wrong (%),24.3
+Conformer-CTC,nemo-ctc-ky-ft-10ep,clips cut at 25 s (n),549.0
+Conformer-CTC,nemo-ctc-ky-ft-10ep,clips cut at 25 s: pooled WER,40.5
+Conformer-CTC,nemo-ctc-ky-ft-10ep,other clips: pooled WER,36.2
+Conformer-CTC,nemo-ctc-ky-ft-10ep,pooled WER (check),38.6
+w2v-BERT,w2vbert-ky-ft-10ep,all: sub_near (WER points),10.7
+w2v-BERT,w2vbert-ky-ft-10ep,all: sub_mid (WER points),7.1
+w2v-BERT,w2vbert-ky-ft-10ep,all: sub_far (WER points),8.8
+w2v-BERT,w2vbert-ky-ft-10ep,all: deletion (WER points),8.8
+w2v-BERT,w2vbert-ky-ft-10ep,all: insertion (WER points),4.0
+w2v-BERT,w2vbert-ky-ft-10ep,all: total (WER points),39.4
+w2v-BERT,w2vbert-ky-ft-10ep,text: sub_near (WER points),8.8
+w2v-BERT,w2vbert-ky-ft-10ep,text: sub_mid (WER points),6.2
+w2v-BERT,w2vbert-ky-ft-10ep,text: sub_far (WER points),8.8
+w2v-BERT,w2vbert-ky-ft-10ep,text: deletion (WER points),16.3
+w2v-BERT,w2vbert-ky-ft-10ep,text: insertion (WER points),2.3
+w2v-BERT,w2vbert-ky-ft-10ep,text: total (WER points),42.3
+w2v-BERT,w2vbert-ky-ft-10ep,text: deletions that are written repetitions (WER points),5.6
+w2v-BERT,w2vbert-ky-ft-10ep,train count 0: share of test words (%),10.0
+w2v-BERT,w2vbert-ky-ft-10ep,train count 0: wrong (%),69.1
+w2v-BERT,w2vbert-ky-ft-10ep,train count 1-4: share of test words (%),9.1
+w2v-BERT,w2vbert-ky-ft-10ep,train count 1-4: wrong (%),52.5
+w2v-BERT,w2vbert-ky-ft-10ep,train count 5-49: share of test words (%),25.4
+w2v-BERT,w2vbert-ky-ft-10ep,train count 5-49: wrong (%),38.8
+w2v-BERT,w2vbert-ky-ft-10ep,train count 50+: share of test words (%),55.5
+w2v-BERT,w2vbert-ky-ft-10ep,train count 50+: wrong (%),24.9
+w2v-BERT,w2vbert-ky-ft-10ep,clips cut at 25 s (n),549.0
+w2v-BERT,w2vbert-ky-ft-10ep,clips cut at 25 s: pooled WER,41.8
+w2v-BERT,w2vbert-ky-ft-10ep,other clips: pooled WER,36.3
+w2v-BERT,w2vbert-ky-ft-10ep,pooled WER (check),39.4
+CDLI Whisper large,whisper-ky-cdli,all: sub_near (WER points),9.6
+CDLI Whisper large,whisper-ky-cdli,all: sub_mid (WER points),7.2
+CDLI Whisper large,whisper-ky-cdli,all: sub_far (WER points),10.4
+CDLI Whisper large,whisper-ky-cdli,all: deletion (WER points),7.9
+CDLI Whisper large,whisper-ky-cdli,all: insertion (WER points),4.9
+CDLI Whisper large,whisper-ky-cdli,all: total (WER points),39.9
+CDLI Whisper large,whisper-ky-cdli,text: sub_near (WER points),5.6
+CDLI Whisper large,whisper-ky-cdli,text: sub_mid (WER points),4.3
+CDLI Whisper large,whisper-ky-cdli,text: sub_far (WER points),5.2
+CDLI Whisper large,whisper-ky-cdli,text: deletion (WER points),11.9
+CDLI Whisper large,whisper-ky-cdli,text: insertion (WER points),5.4
+CDLI Whisper large,whisper-ky-cdli,text: total (WER points),32.5
+CDLI Whisper large,whisper-ky-cdli,text: deletions that are written repetitions (WER points),5.5
+CDLI Whisper large,whisper-ky-cdli,train count 0: share of test words (%),10.0
+CDLI Whisper large,whisper-ky-cdli,train count 0: wrong (%),76.3
+CDLI Whisper large,whisper-ky-cdli,train count 1-4: share of test words (%),9.1
+CDLI Whisper large,whisper-ky-cdli,train count 1-4: wrong (%),61.9
+CDLI Whisper large,whisper-ky-cdli,train count 5-49: share of test words (%),25.4
+CDLI Whisper large,whisper-ky-cdli,train count 5-49: wrong (%),37.4
+CDLI Whisper large,whisper-ky-cdli,train count 50+: share of test words (%),55.5
+CDLI Whisper large,whisper-ky-cdli,train count 50+: wrong (%),22.1
+CDLI Whisper large,whisper-ky-cdli,clips cut at 25 s (n),549.0
+CDLI Whisper large,whisper-ky-cdli,clips cut at 25 s: pooled WER,42.2
+CDLI Whisper large,whisper-ky-cdli,other clips: pooled WER,37.0
+CDLI Whisper large,whisper-ky-cdli,pooled WER (check),39.9
