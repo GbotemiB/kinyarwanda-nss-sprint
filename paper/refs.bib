@@ -1,3 +1,7 @@
+@IEEEtranBSTCTL{IEEEexample:BSTcontrol,
+  CTLdash_repeated_names = "no"
+}
+
 % Bibliography for the paper draft. Entries were checked on 9 Nov 2026 against Crossref, ISCA, ACL Anthology, arXiv, JMLR, PMLR,
 % GitHub or Hugging Face records (the source is noted above each checked entry). Fields that could not be verified carry a comment.
 % Not verified: DEMAND volume 19, the exact title of cdli_en_data (gated dataset), first names of Bisani and Fiscus (records give initials).
@@ -20,9 +24,9 @@
 
 @misc{cdli_whisper_large,
   author = {{Centre for Digital Language Inclusion}},
-  title = {Whisper large-v3 fine-tuned on {Kinyarwanda} non-standard speech (Version 1.0)},
+  title = {Whisper large-v3 fine-tuned on {Rwandan} {Kinyarwanda} non-standard speech (Version 1.0)},
   year = {2026},
-  howpublished = {Hugging Face, \url{https://huggingface.co/cdli/whisper-large-v3_finetuned_kinyarwanda_nonstandard_speech_v1.0}}
+  howpublished = {Hugging Face, \url{https://huggingface.co/cdli/whisper-large-v3_finetuned_rwandan_kinyarwanda_nonstandard_speech_v1.0}; the repository was renamed from its earlier name without "rwandan"}
 }
 
 @inproceedings{graves2006ctc,
@@ -88,9 +92,9 @@
 
 @misc{nvidia_rw_conformer,
   author = {{NVIDIA}},
-  title = {{STT Rw Conformer-CTC Large} (Version 1.11.0)},
-  year = {2023},
-  howpublished = {NGC Catalog, \url{https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/stt_rw_conformer_ctc_large}}
+  title = {{STT Rw Conformer-CTC Large}},
+  year = {2022},
+  howpublished = {\url{https://huggingface.co/nvidia/stt_rw_conformer_ctc_large}}
 }
 
 @misc{omnilingual2025,
@@ -150,15 +154,6 @@
 }
 % source: Crossref. Added pages and DOI.
 
-@article{ratner2018fluencybank,
-  author = {Bernstein Ratner, Nan and MacWhinney, Brian},
-  title = {Fluency {Bank}: A new resource for fluency research and practice},
-  journal = {Journal of Fluency Disorders},
-  volume = {56},
-  pages = {69--80},
-  year = {2018},
-  doi = {10.1016/j.jfludis.2018.03.002}
-}
 % source: Crossref. Added DOI; all other fields were correct. No abstract was available (Crossref and OpenAlex).
 
 @inproceedings{mitra2021dysfluent,
@@ -336,14 +331,6 @@
 }
 % source: Crossref + ISCA archive
 
-@inproceedings{mujtaba2025finetuning,
-  author = {Mujtaba, Dena and Mahapatra, Nihar R.},
-  title = {Fine-Tuning {ASR} for Stuttered Speech: Personalized vs. Generalized Approaches},
-  booktitle = {Proceedings of Interspeech 2025},
-  pages = {3568--3572},
-  year = {2025},
-  doi = {10.21437/Interspeech.2025-2373}
-}
 % source: Crossref + ISCA archive
 
 @inproceedings{gong2024as70,
@@ -356,14 +343,6 @@
 }
 % source: Crossref + ISCA archive
 
-@inproceedings{xue2024challenge,
-  author = {Xue, Hongfei and Gong, Rong and Shao, Mingchen and Xu, Xin and Wang, Lezhi and Xie, Lei and Bu, Hui and Zhou, Jiaming and Qin, Yong and Du, Jun and Li, Ming and Zhang, Binbin and Jia, Bin},
-  title = {Findings of the 2024 {Mandarin} Stuttering Event Detection and Automatic Speech Recognition Challenge},
-  booktitle = {Proceedings of the IEEE Spoken Language Technology Workshop (SLT)},
-  pages = {385--392},
-  year = {2024},
-  doi = {10.1109/SLT61566.2024.10832208}
-}
 % source: Crossref (abstract from OpenAlex). Crossref lists the last author as "Jia, Bin"; in the AS-70 record the same person is "Bin, Jia".
 
 @inproceedings{zheng2025sap,
@@ -408,13 +387,6 @@
 }
 % source: Crossref (abstract from OpenAlex). An earlier preprint is arXiv:2308.11863 (KinSPEAK), with 15.6% instead of 15.9% on Common Voice.
 
-@misc{akera2025data,
-  author = {Akera, Benjamin and Nafula, Evelyn and Walukagga, Patrick and Yiga, Gilbert and Quinn, John and Mwebaze, Ernest},
-  title = {How much speech data is necessary for {ASR} in {African} languages? {An} evaluation of data scaling in {Kinyarwanda} and {Kikuyu}},
-  year = {2025},
-  howpublished = {arXiv:2510.07221},
-  note = {Preprint}
-}
 % source: arXiv API. The candidate list had "Ouma" as second author; the arXiv record says Evelyn Nafula. The DataCite DOI 10.48550/arXiv.2510.07221 was not found on Crossref (expected, arXiv DOIs are DataCite).
 
 @inproceedings{elmadany2025voice,
@@ -427,36 +399,10 @@
 }
 % source: Crossref + ACL Anthology
 
-@article{georgescu2021hardware,
-  author = {Georgescu, Alexandru-Lucian and Pappalardo, Alessandro and Cucu, Horia and Blott, Michaela},
-  title = {Performance vs. hardware requirements in state-of-the-art automatic speech recognition},
-  journal = {EURASIP Journal on Audio, Speech, and Music Processing},
-  volume = {2021},
-  number = {1},
-  pages = {28},
-  year = {2021},
-  doi = {10.1186/s13636-021-00217-4}
-}
 % source: Crossref (article number 28)
 
-@inproceedings{liu2024lm,
-  author = {Liu, Zoey and Venkateswaran, Nitin and Le Ferrand, Eric and Prud'hommeaux, Emily},
-  title = {How Important is a Language Model for Low-resource {ASR}?},
-  booktitle = {Findings of the Association for Computational Linguistics: ACL 2024},
-  pages = {206--213},
-  year = {2024},
-  doi = {10.18653/v1/2024.findings-acl.13}
-}
 % source: Crossref + ACL Anthology
 
-@inproceedings{ko2017augmentation,
-  author = {Ko, Tom and Peddinti, Vijayaditya and Povey, Daniel and Seltzer, Michael L. and Khudanpur, Sanjeev},
-  title = {A study on data augmentation of reverberant speech for robust speech recognition},
-  booktitle = {Proceedings of the IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)},
-  pages = {5220--5224},
-  year = {2017},
-  doi = {10.1109/ICASSP.2017.7953152}
-}
 % source: Crossref (abstract from OpenAlex)
 
 @inproceedings{liu2020blockwise,
@@ -469,3 +415,127 @@
 }
 % source: Crossref + ISCA archive
 
+
+% ---- added in the review revision (9 Nov 2026); sources: the literature check (paper/literature/), the panel's suggested-reference
+% ---- check (Crossref/arXiv/OpenAlex lookups), and the model cards on Hugging Face. Author lists marked "and others" are incomplete.
+
+@article{romana2024fluencybank,
+  author = {Romana, Amrit and Niu, Minxue and Perez, Matthew and others},
+  title = {{FluencyBank} Timestamped: An Updated Data Set for Disfluency Detection and Automatic Intended Speech Recognition},
+  journal = {Journal of Speech, Language, and Hearing Research},
+  year = {2024},
+  doi = {10.1044/2024_JSLHR-24-00070}
+}
+
+@misc{lian2023dysfluency,
+  author = {Lian, Jiachen and others},
+  title = {Unconstrained Dysfluency Modeling for Dysfluent Speech Transcription and Detection},
+  year = {2023},
+  howpublished = {arXiv:2312.12810}
+}
+
+@inproceedings{huang2025llmstutter,
+  author = {Huang, Shangkun and Deng, Jing and Kang, Jintao and others},
+  title = {Leveraging {LLM} for Stuttering Speech: A Unified Architecture Bridging Recognition and Event Detection},
+  booktitle = {Proceedings of Interspeech},
+  pages = {1843--1847},
+  year = {2025},
+  doi = {10.21437/Interspeech.2025-2425}
+}
+
+@misc{mbonimpa2025edge,
+  author = {Mbonimpa, Pacome Simon and Tuyizere, Diane and Biyabani, Azizuddin Ahmed and others},
+  title = {Edge-Based Speech Transcription and Synthesis for {Kinyarwanda} and {Swahili} Languages},
+  year = {2025},
+  howpublished = {arXiv:2510.16497}
+}
+
+
+@misc{nvidia_rw_transducer,
+  author = {{NVIDIA}},
+  title = {{STT Rw Conformer-Transducer Large}},
+  year = {2022},
+  howpublished = {\url{https://huggingface.co/nvidia/stt_rw_conformer_transducer_large}}
+}
+
+@misc{badrex_w2vbert,
+  author = {{badrex}},
+  title = {w2v-{BERT} 2.0 {Kinyarwanda} {ASR}},
+  year = {2025},
+  howpublished = {\url{https://huggingface.co/badrex/w2v-bert-2.0-kinyarwanda-asr}},
+  comment = {model card: about 1,000 h of Digital Umuganda Kinyarwanda speech}
+}
+
+@misc{leophill_whisper,
+  author = {{leophill}},
+  title = {Whisper large-v3 fine-tuned on {Kinyarwanda}},
+  year = {2025},
+  howpublished = {\url{https://huggingface.co/leophill/whisper-large-v3-sn-kinyarwanda}}
+}
+
+@misc{cdli_whisper_small,
+  author = {{Centre for Digital Language Inclusion}},
+  title = {Whisper small fine-tuned on {Rwandan} {Kinyarwanda} non-standard speech (Version 1.0)},
+  year = {2026},
+  howpublished = {\url{https://huggingface.co/cdli/whisper-small_finetuned_rwandan_kinyarwanda_nonstandard_speech_v1.0}}
+}
+
+@misc{nvidia_parakeet,
+  author = {{NVIDIA}},
+  title = {Parakeet {CTC} 0.6{B}},
+  year = {2023},
+  howpublished = {\url{https://huggingface.co/nvidia/parakeet-ctc-0.6b}}
+}
+
+@misc{ctranslate2,
+  author = {{OpenNMT}},
+  title = {{CTranslate2}: a fast inference engine for {Transformer} models},
+  year = {2019},
+  howpublished = {\url{https://github.com/OpenNMT/CTranslate2}}
+}
+@misc{fasterwhisper,
+  author = {{SYSTRAN}},
+  title = {faster-whisper: {Whisper} transcription with {CTranslate2}},
+  year = {2023},
+  howpublished = {\url{https://github.com/SYSTRAN/faster-whisper}}
+}
+
+@misc{onnxruntime,
+  author = {{ONNX Runtime developers}},
+  title = {{ONNX Runtime}},
+  year = {2021},
+  howpublished = {\url{https://onnxruntime.ai/}},
+  note = {onnxruntime 1.23.2 (Python) and onnxruntime-web 1.31.1 (browser) used here}
+}
+
+@article{sainburg2025noisereduce,
+  author = {Sainburg, Tim and Zorea, Asaf},
+  title = {Domain general noise reduction for time series signals with {Noisereduce}},
+  journal = {Scientific Reports},
+  year = {2025},
+  volume = {15},
+  pages = {30905},
+  doi = {10.1038/s41598-025-13108-x}
+}
+
+@inproceedings{schroter2023deepfilternet,
+  author = {Schr{\"o}ter, Hendrik and Escalante-B., Alberto N. and Rosenkranz, Tobias and Maier, Andreas},
+  title = {{DeepFilterNet}: Perceptually Motivated Real-Time Speech Enhancement},
+  booktitle = {Interspeech 2023},
+  year = {2023},
+  pages = {2008--2009}
+}
+
+@misc{seamless2023expressive,
+  author = {{Seamless Communication} and Barrault, Lo{\"\i}c and Chung, Yu-An and others},
+  title = {Seamless: Multilingual Expressive and Streaming Speech Translation},
+  year = {2023},
+  howpublished = {arXiv:2312.05187},
+  note = {Preprint}
+}
+@misc{nvidia_fastconformer_en,
+  author = {{NVIDIA}},
+  title = {{STT En FastConformer-CTC Large}},
+  year = {2023},
+  howpublished = {\url{https://huggingface.co/nvidia/stt_en_fastconformer_ctc_large}}
+}
